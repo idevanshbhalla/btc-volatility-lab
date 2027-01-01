@@ -68,11 +68,17 @@ def agent():
     newest = read("""SELECT strategy, time, value FROM equity e
                      WHERE time = (SELECT MAX(time) FROM equity x WHERE x.strategy = e.strategy)
                      ORDER BY value DESC""")
+    versions = read("SELECT name, strategy, settings, status FROM strategy_versions ORDER BY status = 'live', version")
+    chosen = {v.name: v for v in versions.itertuples()}  # the live version of each name, or else its newest one
     accounts = []
     for r in newest.itertuples():
         own = trades[trades["strategy"] == r.strategy]
         units = own.groupby("coin")["units"].sum()
-        accounts.append({"id": r.strategy, "time": r.time, "value": round(r.value, 2),
+        cash = START_CASH - float((own["units"] * own["price"] + own["fee"]).sum())
+        version = chosen.get(r.strategy)
+        accounts.append({"id": r.strategy, "strategy": version.strategy if version else r.strategy,
+                         "settings": json.loads(version.settings) if version else {},
+                         "invested": round(max(0.0, 1 - cash / r.value), 3), "time": r.time, "value": round(r.value, 2),
                          "trades": len(own), "fees": round(float(own["fee"].sum()), 2),
                          "holds": {c: round(float(n), 6) for c, n in units.items() if n > 1e-9}})
     return {"start": START_CASH, "fee": FEE, "maxLoss": MAX_LOSS, "minTrade": MIN_TRADE,
@@ -108,7 +114,7 @@ def main():
         "days": days,
         "range": {k: table(v[v["target"] == "y_range"]) for k, v in periods.items()},
         "direction": {k: table(v[v["target"] == "y_ret_1"]) for k, v in periods.items()},
-        "weekday": [round(float(actual[actual.index.dayofweek == d].median()), 2) for d in range(7)],
+        "weekday": [round(float(actual[actual.index.day_of_week == d].median()), 2) for d in range(7)],
         "agent": agent(),
     }
     OUT.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")

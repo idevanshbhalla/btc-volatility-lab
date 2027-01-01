@@ -89,24 +89,25 @@ function makeTray(share, mat) {
   return { group, pose };
 }
 
-/** One stack of coins for each account, and an empty place for the learning agent. */
+/** One stack of coins for each account, and an empty place for the learning agent until it has its own account. */
 function makeStacks(accounts, mat) {
   const group = new T.Group(), thick = 0.052;
   const shape = new T.LatheGeometry([[0, -0.026], [0.283, -0.026], [0.3, -0.017], [0.3, 0.017], [0.283, 0.026], [0, 0.026]].map(([x, y]) => new T.Vector2(x, y)), 72);
-  const places = [...accounts.map((a) => ({ id: a.id, coins: Math.min(70, Math.round(a.value / COIN_WORTH)) })), { id: "agent", coins: 0 }];
+  const places = [...accounts.map((a) => ({ id: a.id, coins: Math.min(70, Math.round(a.value / COIN_WORTH)) }))];
+  if (!accounts.some((a) => a.id === "agent")) places.push({ id: "agent", coins: 0 });
   let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
   const tops = places.map(({ id, coins }, i) => {
     const g = new T.Group(); g.position.x = (i - (places.length - 1) / 2) * 0.9; group.add(g);
     add(g, new T.CylinderGeometry(0.39, 0.41, 0.05, 72), mat.dark, 0, 0.025, 0);
     add(g, new T.TorusGeometry(0.375, 0.01, 10, 80), coins ? mat.steel : mat.shell, 0, 0.052, 0).rotation.x = Math.PI / 2;
-    if (!coins) return { id, at: g, y: 0.24 };
+    if (!coins) return { id, at: g, y: 0, z: 0.72, below: true };
     const pile = new T.InstancedMesh(shape, mat.gold, coins), m = new T.Matrix4();
     for (let c = 0; c < coins; c++) pile.setMatrixAt(c, m.makeRotationY(rnd() * 6).setPosition(rnd() * 0.022, 0.076 + c * thick, rnd() * 0.022));
     pile.castShadow = pile.receiveShadow = true; g.add(pile);
     const lid = makeCoin(mat, 0.3, 0.05); lid.position.y = 0.076 + coins * thick - 0.0015; lid.rotation.y = -1.25; g.add(lid);
-    return { id, at: g, y: 0.24 + (coins + 1) * thick };
+    return { id, at: g, y: 0.24 + (coins + 1) * thick, z: 0.3 };
   });
-  return { group, tops };
+  return { group, tops, spread: Math.max(1, (places.length * 0.9) / 2.7) }; // 2.7 is how much fits without stepping back
 }
 
 // Lets the browser scroll and react between two pieces of heavy work.
@@ -143,29 +144,53 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
 
   const tubes = makeTubes(days, next, mat); tubes.group.position.set(AT.tubes, 0, 0.3); scene.add(tubes.group);
   const tray = makeTray(share, mat); tray.group.position.set(AT.tray, 0, 0.35); scene.add(tray.group);
-  const stacks = makeStacks(accounts, mat); stacks.group.position.set(AT.stacks, 0, 0.3); scene.add(stacks.group);
+  const stacks = makeStacks(accounts, mat); const middle = AT.stacks + (stacks.spread - 1) * 3; // a wider row stands further right, away from the tray
+  stacks.group.position.set(middle, 0, 0.3); scene.add(stacks.group);
 
   await pause();
 
   const SUN = V(-3.4, 6.4, 5.2), DOT = 8 / 1536, sunAt = V(0, 0, 0);
   const sunSides = [V(0, 1, 0).cross(SUN).normalize()]; sunSides.push(SUN.clone().normalize().cross(sunSides[0]), SUN.clone().normalize());
 
-  const shots = Object.values(SHOTS), names = Object.keys(SHOTS);
+  const shots = Object.values(SHOTS).map(({ from, to }) => ({ from: from.clone(), to: to.clone() })), names = Object.keys(SHOTS);
+  const row = shots[names.indexOf("accounts")];
+  row.from.x += middle - AT.stacks; row.to.x = middle;
+  row.from.sub(row.to).multiplyScalar(stacks.spread).add(row.to); // the more accounts, the further back the camera stands
   const lookFrom = shots[0].from.clone(), lookTo = shots[0].to.clone(), pointer = new T.Vector2(), gaze = V(0, 1.6, 6), look = V(0, 1.6, 6), HEAD = V(0, 2, -1.1);
   let mouse = false, place = 0, width = 0, height = 0, picked = days.length, shown = still ? 1 : 0, awake = still ? 1 : 0, last = 0, running = false, frame = 0;
   let sharp = 1, ready = false;
 
   // A label that stays above an object in the scene. It moves with the picture and fades in and out.
-  const pins = new Map([labels.day, ...Object.values(labels.accounts)].map((el) => [el, { half: 0, on: false }]));
-  const measure = () => pins.forEach((pin, el) => { pin.half = el.offsetWidth / 2 + 12; });
+  const pins = new Map([labels.day, ...Object.values(labels.accounts)].map((el) => [el, { half: 0, tall: 0, lift: 0, on: false }]));
+  const measure = () => { pins.forEach((pin, el) => { pin.half = el.offsetWidth / 2 + 12; pin.tall = el.offsetHeight; }); if (width) arrange(); };
   const spot = V(0, 0, 0);
+  const onScreen = (x, half) => T.MathUtils.clamp(((x + 1) / 2) * width, half, width - half);
+  const away = () => (width >= 900 ? Math.max(1, 1.62 / camera.aspect) : Math.max(1.5, 0.86 / camera.aspect));
+
+  // Labels of accounts that stand close together would cover each other, so some move up. Worked out once per layout.
+  const eye = new T.PerspectiveCamera();
+  function arrange() {
+    eye.copy(camera); eye.position.copy(row.from).sub(row.to).multiplyScalar(away()).add(row.to); eye.lookAt(row.to); eye.updateMatrixWorld();
+    const placed = [];
+    for (const top of stacks.tops) {
+      const pin = pins.get(labels.accounts[top.id]);
+      if (!pin) continue;
+      spot.set(middle + top.at.position.x, top.y, top.z).project(eye);
+      const x = onScreen(spot.x, pin.half), y = ((1 - spot.y) / 2) * height;
+      pin.lift = top.below ? -pin.tall - 10 : 0;
+      for (let hit = true; hit; ) {
+        hit = placed.find((p) => Math.abs(p.x - x) < p.half + pin.half - 14 && Math.abs(p.y - (y - pin.lift)) < pin.tall + 6);
+        if (hit) pin.lift = y - hit.y + pin.tall + 8;
+      }
+      placed.push({ x, y: y - pin.lift, half: pin.half });
+    }
+  }
   const place3d = (el, x, y, z, on) => {
     const pin = pins.get(el);
     if (on !== pin.on) { pin.on = on; el.classList.toggle("on", on); }
     if (!on) return;
     spot.set(x, y, z).project(camera);
-    const left = T.MathUtils.clamp(((spot.x + 1) / 2) * width, pin.half, width - pin.half);
-    el.style.transform = `translate(${left.toFixed(1)}px, ${(((1 - spot.y) / 2) * height).toFixed(1)}px) translate(-50%, -100%)`;
+    el.style.transform = `translate(${onScreen(spot.x, pin.half).toFixed(1)}px, ${(((1 - spot.y) / 2) * height - pin.lift).toFixed(1)}px) translate(-50%, -100%)`;
   };
 
   function setSharpness() {
@@ -187,8 +212,7 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
   function aim(dt) {
     const i = Math.min(Math.floor(place), shots.length - 2), s = T.MathUtils.smoothstep(place - i, 0.1, 0.9);
     const to = shots[i].to.clone().lerp(shots[i + 1].to, s), from = shots[i].from.clone().lerp(shots[i + 1].from, s);
-    const away = width >= 900 ? Math.max(1, 1.62 / camera.aspect) : Math.max(1.5, 0.86 / camera.aspect);
-    from.sub(to).multiplyScalar(away).add(to);
+    from.sub(to).multiplyScalar(away()).add(to);
     if (!still) { from.x += pointer.x * 0.14; from.y -= pointer.y * 0.08; }
     const k = still || !ready ? 1 : 1 - Math.exp(-dt * 10);
     lookFrom.lerp(from, k); lookTo.lerp(to, k);
@@ -245,7 +269,7 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
     place3d(labels.day, AT.tubes + item.group.position.x, Math.max(...around.map((t) => t.top)), 0.3, at("forecast"));
     for (const top of stacks.tops) {
       const el = labels.accounts[top.id];
-      if (el) place3d(el, AT.stacks + top.at.position.x, top.y, 0.3, at("accounts"));
+      if (el) place3d(el, middle + top.at.position.x, top.y, top.z, at("accounts"));
     }
     renderer.render(scene, camera);
   }

@@ -106,7 +106,8 @@ main { position: relative; z-index: 2; pointer-events: none; }
 .simple th, .simple td { padding: 0.625rem 0 0.625rem 1rem; border-top: 1px solid var(--line); text-align: right; vertical-align: top; white-space: nowrap; }
 .simple th:first-child { padding-left: 0; text-align: left; white-space: normal; }
 .simple thead th { border: 0; padding-top: 0; font-size: 0.9375rem; font-weight: 500; color: var(--soft); }
-.simple small { display: block; font-weight: 400; color: var(--soft); line-height: 1.35; }
+.simple tr:has(+ .note) > * { padding-bottom: 0; }
+.simple .note td { padding: 0.125rem 0 0.625rem; border: 0; text-align: left; white-space: normal; color: var(--soft); font-size: 0.875rem; line-height: 1.4; }
 
 /* The full record: a dark room after the studio */
 #record { background: var(--ink); color: var(--bone); accent-color: var(--orange); }

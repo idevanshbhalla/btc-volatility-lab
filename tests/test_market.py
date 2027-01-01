@@ -23,14 +23,15 @@ def test_a_choice_earns_the_next_days_move():
     assert done
 
 
-def test_practice_matches_the_live_account():
+@pytest.mark.parametrize("pause_days", [0, 5])
+def test_practice_matches_the_live_account(pause_days):
     random = np.random.default_rng(1)
     close = prices(100 * np.exp(np.cumsum(random.normal(-0.01, 0.05, 60))))
     wanted = pd.Series(random.choice([0, 0.3, 0.32, 0.7, 1], 60), index=close.index)
-    market = Market(close)
+    market = Market(close, pause_days=pause_days)
     for day in close.index[:-1]:
         price = {"btc": {"buy": close[day], "sell": close[day]}}
-        live, _ = rebalance("t", {"btc": wanted[day]}, price, "test", str(day))
+        live, _ = rebalance("t", {"btc": wanted[day]}, price, "test", str(day), pause_days=pause_days)
         market.trade(wanted[day])
         assert market.value == pytest.approx(live)
         market.i += 1

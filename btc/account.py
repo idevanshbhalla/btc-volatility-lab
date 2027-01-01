@@ -7,7 +7,6 @@ FEE = 0.0015  # 0.15% per trade
 MIN_TRADE = 0.05
 MAX_INVESTED = 1.0
 MAX_LOSS = 0.25
-NO_STOP = {"hold"}
 
 def live_prices(coins):
     prices = {}
@@ -27,32 +26,41 @@ def holdings(strategy):
 def account_value(cash, units, prices):
     return cash + sum(n * prices[coin]["sell"] for coin, n in units.items())
 
-def apply_safety_rules(strategy, targets, value):
+def safety_stop(strategy, value, now, max_loss, pause_days):
+    last = query("SELECT MAX(time) AS t FROM stops WHERE strategy = ?", (strategy,))["t"][0]
+    peak, since = START_CASH, ""
+    if last:
+        if not pause_days:
+            return "safety stop: this account no longer trades"
+        restart = pd.Timestamp(last).normalize() + pd.Timedelta(days=pause_days)
+        if pd.Timestamp(now) < restart:
+            return f"safety pause until {restart.date()}"
+        peak, since = value, str(restart.date())
+    best = query("SELECT MAX(value) AS v FROM equity WHERE strategy = ? AND time >= ?", (strategy, since))["v"][0]
+    if value < max(peak, best or 0) * (1 - max_loss):
+        save(pd.DataFrame([{"time": now, "strategy": strategy, "value": value}]), "stops")
+        return f"safety stop: down more than {max_loss:.0%} from the best value"
+    return None
+
+
+def rebalance(strategy, targets, prices, reason, now=None,
+              min_trade=MIN_TRADE, max_loss=MAX_LOSS, pause_days=0):
     if any(share < 0 for share in targets.values()) or sum(targets.values()) > MAX_INVESTED + 1e-9:
         raise ValueError(f"{strategy} asked for a position that is not allowed: {targets}")
-
-    peak = query("SELECT MAX(value) AS v FROM equity WHERE strategy = ?", (strategy,))["v"][0]
-    
-    peak = max(START_CASH, peak or 0)
-    if strategy not in NO_STOP and value < peak * (1 - MAX_LOSS):
-        return {}, f"safety stop: down more than {MAX_LOSS:.0%} from the best value"
-    return targets, None
-
-
-def rebalance(strategy, targets, prices, reason, now=None):
     now = now or pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%S")
     cash, units = holdings(strategy)
     value = account_value(cash, units, prices)
-    targets, stopped = apply_safety_rules(strategy, targets, value)
+    stopped = safety_stop(strategy, value, now, max_loss, pause_days)
+    if stopped:
+        targets = {}
 
     changes = {}
     for coin in set(units) | set(targets):
         wanted = targets.get(coin, 0) * value
         held = units.get(coin, 0) * prices[coin]["sell"]
         closing = held > 0 and wanted == 0
-        if closing or abs(wanted - held) >= MIN_TRADE * value:
+        if closing or abs(wanted - held) >= min_trade * value:
             changes[coin] = wanted - held
-
     trades = []
     for coin, change in sorted(changes.items(), key=lambda item: item[1]):
         if change < 0:
@@ -85,8 +93,4 @@ def report():
 
 
 if __name__ == "__main__":
-    prices = live_prices(["btc"])
-    print("bitcoin now:", prices["btc"])
-    rebalance("cash", {}, prices, "never invests")
-    rebalance("hold", {"btc": 1.0}, prices, "buy once and keep")
     print(report().to_string(index=False))

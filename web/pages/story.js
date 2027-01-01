@@ -1,17 +1,24 @@
 // The words that go with the 3D scenes.
 import { dateTime, fullDate, longDate, money, percent, plainTable, shortDate } from "../parts.js";
 
-const ACCOUNTS = {
-  cash: ["Cash", "Never invests"],
-  hold: ["Buy and hold", "Bought Bitcoin once and keeps it"],
+// What each strategy does, in plain words. Add a line here when btc/strategies.py gets a new strategy.
+const STRATEGIES = {
+  cash: () => "Never invests",
+  hold: () => "Bought Bitcoin once and keeps it",
+  trend: (s) => `Invests more when the price is higher than ${listed(s.lookbacks)} days ago`,
+  calm: () => "Invests less when a big move is expected",
+  trend_calm: () => "Follows the trend, but invests less when a big move is expected",
 };
+// Nicer names for accounts. Any other name is shown with a capital letter and spaces.
+const NAMES = { hold: "Buy and hold" };
+const ON_DESK = 4; // how many accounts fit next to the text as stacks of coins
 
 // What is built so far. Change the status here as the project moves on: Built, In progress, Next or Later.
 const PROGRESS = [
   ["Virtual account", "Built", "Trades at live prices, pays fees and keeps a record of every trade."],
   ["News collector", "In progress", "Saves crypto and US central bank headlines every day, to test later whether news helps."],
-  ["Simple strategies", "Next", "Clear rules, tested on past prices. They set the score the agent has to beat."],
-  ["Always-on server", "Later", "Checks the price every few hours without anyone pressing a button."],
+  ["Simple strategies", "Built", "Clear rules, tested on past prices. They set the score the agent has to beat."],
+  ["Always-on server", "Next", "Checks the price every few hours without anyone pressing a button."],
   ["Learning agent", "Later", "Practises on past prices first, then trades its own virtual account."],
 ];
 
@@ -20,7 +27,20 @@ const signed = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs
 const share = (value) => `${+(value * 100).toFixed(2)}%`;
 const safe = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const nameOf = (id) => ACCOUNTS[id]?.[0] ?? safe(capital(id));
+const nameOf = (id) => NAMES[id] ?? safe(capital(id.replaceAll("_", " ")));
+const listed = (list) => (list?.length ? list.join(", ").replace(/, (\d+)$/, " and $1") : "some");
+const about = ({ id, strategy = id, settings = {}, invested }) => {
+  const text = STRATEGIES[strategy]?.(settings) ?? "";
+  return invested == null || ["cash", "hold"].includes(strategy) ? text : `${text && `${text}. `}Now ${Math.round(invested * 100)}% in Bitcoin`;
+};
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const word = (n) => WORDS[n] ?? String(n);
+
+/** The accounts that stand on the desk: the highest values, and always the learning agent once it trades. */
+export function onDesk(accounts) {
+  const ranked = [...accounts].sort((a, b) => (b.id === "agent") - (a.id === "agent") || b.value - a.value).slice(0, ON_DESK);
+  return accounts.filter((a) => ranked.includes(a));
+}
 const put = (id, html) => { document.querySelector(`#${id} .words`).innerHTML = html; };
 
 export function pinText(data) {
@@ -32,8 +52,8 @@ export function pinText(data) {
         : `<strong>${shortDate(data.next.date)}</strong> ${percent(data.next.low)} to ${percent(data.next.high)}, no result yet`;
     },
     accounts: {
-      ...Object.fromEntries(data.agent.accounts.map((a) => [a.id, `<strong>${nameOf(a.id)}</strong> ${money(a.value)}`])),
       agent: "<strong>Agent</strong> not trading yet",
+      ...Object.fromEntries(onDesk(data.agent.accounts).map((a) => [a.id, `<strong>${nameOf(a.id)}</strong> ${money(a.value)}`])),
     },
   };
 }
@@ -43,6 +63,9 @@ export function fillStory(data) {
   const { start, fee, maxLoss, minTrade, accounts, trades } = agent;
   const startText = money(start), right = Math.round(data.share);
   const calls = data.direction.final.filter((m) => m.direction !== null), bestCall = Math.max(...calls.map((m) => m.direction));
+  const trading = accounts.some((a) => a.id === "agent");
+  const resting = accounts.filter((a) => a.settings?.pause_days > 0 && a.settings.max_loss < 1);
+  const pauses = resting.length ? `${resting.map((a) => `${nameOf(a.id)} then waits ${a.settings.pause_days} days and starts again.`).join(" ")} Other accounts stop for good. ` : "It then stops for good. ";
   const old = next.date < new Date().toISOString().slice(0, 10);
 
   put("forecast", `
@@ -58,7 +81,7 @@ export function fillStory(data) {
 
   put("coin", `
     <h2>Up or down is still a coin toss</h2>
-    <p class="lead">${["No", "One", "Two", "Three", "Four", "Five", "Six"][calls.length] ?? calls.length} models tried to call the next day’s direction in the final test year. The best was right ${bestCall.toFixed(1)}% of the time. A coin is right 50%.</p>
+    <p class="lead">${word(calls.length)} models tried to call the next day’s direction in the final test year. The best was right ${bestCall.toFixed(1)}% of the time. A coin is right 50%.</p>
     <p>So the forecast only says how big the move may be, and the agent will start by controlling its risk.</p>`);
 
   put("hundred", `
@@ -68,14 +91,14 @@ export function fillStory(data) {
     <p class="actions"><a class="button" href="#past">Look up any past day</a></p>`);
 
   put("accounts", `
-    <h2>${accounts.length === 2 ? "Two simple accounts to beat" : "The accounts so far"}</h2>
-    <p class="lead">Each one started with ${startText} of virtual money. <span class="in-3d">The empty place is for the learning agent.</span></p>
+    <h2>${trading ? "The agent and its rivals" : accounts.length > 1 ? `${word(accounts.length)} simple accounts to beat` : "The accounts so far"}</h2>
+    <p class="lead">Each one started with ${startText} of virtual money. <span class="in-3d">${trading ? "" : "The empty place is for the learning agent."}</span></p>
     ${accounts.length ? `
     <div class="slab">${plainTable(["Account", "Value", "Result", "Fees"], accounts.map((a) => [
-      `${nameOf(a.id)}<small>${ACCOUNTS[a.id]?.[1] ?? ""}</small>`, dollars(a.value), signed((a.value / start - 1) * 100), dollars(a.fees),
-    ]), { caption: "Value, result and fees of each virtual account" })}
+      nameOf(a.id), dollars(a.value), signed((a.value / start - 1) * 100), dollars(a.fees),
+    ]), { caption: "Value, result and fees of each virtual account", notes: accounts.map(about) })}
     </div>
-    <p>Values are from ${dateTime(accounts.map((a) => a.time).sort().at(-1))}. <span class="in-3d">Each coin stands for about $500.</span></p>` : "<p>No account has been opened yet.</p>"}
+    <p>Values are from ${dateTime(accounts.map((a) => a.time).sort().at(-1))}. <span class="in-3d">Each coin stands for about $500.${accounts.length > ON_DESK ? ` The desk shows ${word(ON_DESK).toLowerCase()} of the accounts.` : ""}</span></p>` : "<p>No account has been opened yet.</p>"}
     ${trades.length ? `
     <h3>Every trade has a reason</h3>
     <ol class="slab trades">${trades.slice(0, 5).map((t) => `
@@ -103,6 +126,7 @@ export function fillStory(data) {
       <li>It cannot borrow or spend more than the account holds.</li>
       <li>Every trade costs ${share(fee)}, similar to a real exchange.</li>
       <li>Changes smaller than ${share(minTrade)} of the account are skipped, to save fees.</li>
-      <li>If an account falls more than ${share(maxLoss)} from its best value, it sells everything and stops. Buy and hold is the exception, because it is the comparison.</li>
+      <li>If an account falls more than ${share(maxLoss)} from its best value, it sells everything. ${pauses}Buy and hold is the exception, because it is the comparison.</li>
+      <li>Only a person can change these safety limits.</li>
     </ul>`);
 }

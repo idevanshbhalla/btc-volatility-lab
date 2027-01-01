@@ -105,6 +105,13 @@ CREATE TABLE IF NOT EXISTS strategy_results (
     PRIMARY KEY (version, period)
 );
 
+CREATE TABLE IF NOT EXISTS stops (
+    time TEXT NOT NULL,
+    strategy TEXT NOT NULL,
+    value REAL NOT NULL,
+    PRIMARY KEY (time, strategy)
+);
+
 """
 
 def connect():

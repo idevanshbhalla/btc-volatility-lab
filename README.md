@@ -64,6 +64,7 @@ Where to change things:
 |---|---|
 | The words next to the 3D scenes | `web/pages/story.js` |
 | What is built so far (Built, In progress, Next, Later) | `PROGRESS` at the top of `web/pages/story.js` |
+| Account names and what each strategy does | `NAMES` and `STRATEGIES` at the top of `web/pages/story.js` |
 | Past days, accuracy and method | the file of that name in `web/pages/` |
 | Camera positions, lights, desk objects, robot movement | `web/scene/stage.js` (camera positions are in `SHOTS`) |
 | The robot and coin models | `web/scene/bot.js` |

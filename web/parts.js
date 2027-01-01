@@ -70,16 +70,17 @@ export const barKey = `
     <li><i class="tick miss"></i>Actual, outside</li>
   </ul>`;
 
-/** A simple table: `head` is the column names, each row is a list of texts, `words` lists the columns that hold words. */
-export function plainTable(head, rows, { caption, words = [] }) {
+/** A simple table: `head` is the column names, each row is a list of texts, `words` lists the columns that hold words, `notes` has a line to show under each row. */
+export function plainTable(head, rows, { caption, words = [], notes = [] }) {
   const kind = (i) => (words.includes(i) ? ' class="words"' : "");
   return `
     <table class="simple" role="table">
       <caption class="sr">${caption}</caption>
       <thead role="rowgroup"><tr role="row">${head.map((name, i) => `<th role="columnheader" scope="col"${kind(i)}>${name}</th>`).join("")}</tr></thead>
-      <tbody role="rowgroup">${rows.map(([first, ...rest]) => `
+      <tbody role="rowgroup">${rows.map(([first, ...rest], r) => `
         <tr role="row"><th role="rowheader" scope="row">${first}</th>${rest.map((text, i) =>
-          `<td role="cell" data-label="${head[i + 1]}"${kind(i + 1)}>${text}</td>`).join("")}</tr>`).join("")}
+          `<td role="cell" data-label="${head[i + 1]}"${kind(i + 1)}>${text}</td>`).join("")}</tr>${notes[r] ? `
+        <tr role="row" class="note"><td role="cell" colspan="${head.length}">${notes[r]}</td></tr>` : ""}`).join("")}
       </tbody>
     </table>`;
 }

@@ -1,6 +1,6 @@
 import { loadData } from "./data.js";
 import { longDate } from "./parts.js";
-import { fillStory, pinText } from "./pages/story.js";
+import { fillStory, onDesk, pinText } from "./pages/story.js";
 import past from "./pages/past.js";
 import accuracy from "./pages/accuracy.js";
 import method from "./pages/method.js";
@@ -59,7 +59,7 @@ async function startStage(data) {
     scene?.pick(picked);
   };
   pick(picked);
-  scene = await createStage(byId("stage"), { days: data.shown, next: data.next, share: data.share, accounts: data.agent.accounts }, { onPick: pick, labels, still });
+  scene = await createStage(byId("stage"), { days: data.shown, next: data.next, share: data.share, accounts: onDesk(data.agent.accounts) }, { onPick: pick, labels, still });
   stage = scene;
   byId("day-back").addEventListener("click", () => pick(picked - 1));
   byId("day-on").addEventListener("click", () => pick(picked + 1));
