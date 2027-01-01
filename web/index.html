@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BTC Forecast</title>
+  <meta name="description" content="How far will Bitcoin's price move in a day? A tested next-day range forecast, with every past forecast marked inside or outside.">
+  <meta name="theme-color" content="#123a63">
+  <meta property="og:title" content="BTC Forecast">
+  <meta property="og:description" content="A tested forecast of how far Bitcoin moves in a day, with every miss shown.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="data.json" as="fetch" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="side">
+    <a class="brand" href="#forecast">BTC Forecast</a>
+    <nav aria-label="Pages" id="menu"></nav>
+    <p class="side-note" id="side-note"></p>
+    <a class="code" href="https://github.com/idevanshbhalla/btc-volatility-lab">Code on GitHub</a>
+  </header>
+  <main id="main" tabindex="-1" aria-busy="true">
+    <div class="loading" role="status"><span class="sr">Loading the forecasts</span><i></i><i></i><i></i></div>
+    <noscript><p>This dashboard needs JavaScript to show the forecasts.</p></noscript>
+  </main>
+</body>
+</html>
