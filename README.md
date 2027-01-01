@@ -19,6 +19,13 @@ Average error when forecasting the next day's range (log of high divided by low)
 - The final year (from 28 December 2025) was kept locked until the other models were finished. HARX was added after that and was chosen using 2021 to 2025 only.
 - No model could predict up or down better than a coin flip in the final year.
 
+## Trading agent (in progress)
+
+The goal is an agent that learns to trade by reinforcement learning, starting with $10,000 of virtual money. No real orders are placed.
+
+- **Working:** virtual accounts that trade at live prices, pay a 0.15% fee, cannot borrow and keep a reason for every trade. Cash and buy and hold run as the comparison.
+- **Not built yet:** the simple strategies, the always-on server and the learning agent.
+
 ## How it is tested
 
 - Models learn from older days, skip 7 days, then forecast the next 90 days. This repeats through time.
@@ -30,12 +37,12 @@ Average error when forecasting the next day's range (log of high divided by low)
 |---|---|
 | `btc/` | Data download, features, models and scoring |
 | `tests/` | Data and leak tests |
-| `web/` | The dashboard: plain HTML, CSS and JavaScript |
+| `web/` | The website: plain HTML, CSS and JavaScript, with a 3D scene made with three.js |
 | `export_web.py` | Writes `web/data.json` from the local database |
 
 The database, downloaded data and model files are not in this repository.
 
-## Work on the dashboard
+## Work on the website
 
 Run it:
 
@@ -51,11 +58,19 @@ Update its numbers after running the models:
 uv run --offline python export_web.py
 ```
 
-Add a page:
+Where to change things:
 
-1. Copy a file in `web/pages/` and change its `id`, `title`, `icon` and `render`.
-2. Import it in `web/app.js` and add it to `PAGES`. The menu updates itself.
+| To change | Open |
+|---|---|
+| The words next to the 3D scenes | `web/pages/story.js` |
+| What is built so far (Built, In progress, Next, Later) | `PROGRESS` at the top of `web/pages/story.js` |
+| Past days, accuracy and method | the file of that name in `web/pages/` |
+| Camera positions, lights, desk objects, robot movement | `web/scene/stage.js` (camera positions are in `SHOTS`) |
+| The robot and coin models | `web/scene/bot.js` |
+| Colours and layout | `web/styles.css` |
 
-`web/parts.js` has ready-made pieces, such as the day table and bar charts. Every push to `main` that changes `web/` publishes the site again.
+To add a section to the dark record area, copy a file in `web/pages/`, add a `<section>` with the same `id` to `web/index.html`, and add the page to the list in `web/app.js`. `web/parts.js` has ready-made pieces, such as the day table and bar charts. All 3D models are made in code, so there are no model files to manage.
+
+ Every push to `main` that changes `web/` publishes the site again.
 
 This is a research project, not investment advice.

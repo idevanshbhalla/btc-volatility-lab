@@ -14,22 +14,15 @@ export const monthName = (month) => format({ month: "long", year: "numeric" })(`
 export const percent = (value) => `${value.toFixed(1)}%`;
 export const money = (value, step = 1) => `$${(Math.round(value / step) * step).toLocaleString("en-US")}`;
 
+/** A saved UTC time such as 2027-01-01T14:07:12, in words. */
+export const dateTime = (iso) => `${longDate(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+
 export const icon = (paths) =>
   `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
 function roundUp(value) {
   const step = value <= 12 ? 12 : value <= 15 ? 3 : value <= 30 ? 6 : 12;
   return Math.ceil(value / step) * step;
-}
-
-/** One bar on its own, with its scale below: used for the day being forecast. */
-export function singleBar({ low, high }) {
-  const top = roundUp(high);
-  return `
-    <div class="single" aria-hidden="true">
-      <div class="bar"><i class="range" style="left:${(100 * low) / top}%;width:${(100 * (high - low)) / top}%"></i></div>
-      <div class="scale">${scaleMarks(top)}</div>
-    </div>`;
 }
 
 const scaleMarks = (top) =>
@@ -76,6 +69,20 @@ export const barKey = `
     <li><i class="tick"></i>Actual, inside</li>
     <li><i class="tick miss"></i>Actual, outside</li>
   </ul>`;
+
+/** A simple table: `head` is the column names, each row is a list of texts, `words` lists the columns that hold words. */
+export function plainTable(head, rows, { caption, words = [] }) {
+  const kind = (i) => (words.includes(i) ? ' class="words"' : "");
+  return `
+    <table class="simple" role="table">
+      <caption class="sr">${caption}</caption>
+      <thead role="rowgroup"><tr role="row">${head.map((name, i) => `<th role="columnheader" scope="col"${kind(i)}>${name}</th>`).join("")}</tr></thead>
+      <tbody role="rowgroup">${rows.map(([first, ...rest]) => `
+        <tr role="row"><th role="rowheader" scope="row">${first}</th>${rest.map((text, i) =>
+          `<td role="cell" data-label="${head[i + 1]}"${kind(i + 1)}>${text}</td>`).join("")}</tr>`).join("")}
+      </tbody>
+    </table>`;
+}
 
 /** Plain horizontal bars: [{ name, note, value, text, strong }]. `target` draws one line across them all. */
 export function bars(items, { max, target, label }) {

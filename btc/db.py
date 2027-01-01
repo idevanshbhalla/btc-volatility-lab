@@ -64,6 +64,24 @@ CREATE TABLE IF NOT EXISTS range_forecasts (
     PRIMARY KEY (made_for, model)
 );
 
+CREATE TABLE IF NOT EXISTS trades (
+    id INTEGER PRIMARY KEY,
+    time TEXT NOT NULL,
+    strategy TEXT NOT NULL,
+    coin TEXT NOT NULL,
+    units REAL NOT NULL,
+    price REAL NOT NULL,
+    fee REAL NOT NULL,
+    reason TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS equity (
+    time TEXT NOT NULL,
+    strategy TEXT NOT NULL,
+    value REAL NOT NULL,
+    PRIMARY KEY (time, strategy)
+);
+
 """
 
 def connect():

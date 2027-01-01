@@ -1,7 +1,5 @@
 // Loads data.json (made by export_web.py) and turns each day into a readable object.
 
-const quantile = (sorted, q) => sorted[Math.round((sorted.length - 1) * q)];
-
 export async function loadData() {
   const response = await fetch("data.json");
   if (!response.ok) throw new Error(`data.json: ${response.status}`);
@@ -11,14 +9,13 @@ export async function loadData() {
     date, low, mid, high, actual, close,
     inside: actual >= low && actual <= high,
   }));
-  const forecasts = days.map((d) => d.mid).sort((a, b) => a - b);
 
   return {
     ...raw,
+    shown: days.slice(-10), // the days that stand on the robot’s desk
+    share: shareInside(days),
     days,
     byDate: new Map(days.map((d) => [d.date, d])),
-    calmBelow: quantile(forecasts, 0.25),
-    stormyAbove: quantile(forecasts, 0.75),
   };
 }
 

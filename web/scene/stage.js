@@ -1,0 +1,273 @@
+// The studio: lights, the painted desk, the data objects on it, and the camera that follows the page.
+import * as T from "../vendor/three.js";
+import { makeBot, makeCoin, materials } from "./bot.js";
+
+const V = (x, y, z) => new T.Vector3(x, y, z);
+const ORANGE = "#e9860f", BONE = "#f6efe4", INK = "#1c1004";
+const COIN_WORTH = 500; // each coin in the account stacks stands for this many dollars
+
+// Where the camera stands and looks in each part of the page, in page order.
+const SHOTS = {
+  top: { from: V(0.5, 1.5, 6.6), to: V(0, 1.12, -0.5) },
+  forecast: { from: V(-10.7, 1.9, 7.3), to: V(-11, 0.86, 0.2) },
+  coin: { from: V(2.3, 1.5, 4.9), to: V(0.3, 1.25, -0.6) },
+  hundred: { from: V(11.1, 2.9, 6.7), to: V(11, 0.6, 0.3) },
+  accounts: { from: V(22.5, 1.75, 6.4), to: V(22, 0.6, 0.2) },
+  learning: { from: V(-1.5, 1.95, 3.3), to: V(0, 1.72, -0.9) },
+};
+
+function studioLight(renderer) {
+  const room = new T.Scene();
+  const wall = new T.Mesh(new T.BoxGeometry(20, 12, 20), new T.MeshBasicMaterial({ color: "#7d5430", side: T.BackSide }));
+  const lamp = (w, h, x, y, z, power) => {
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(power, power * 0.97, power * 0.92), side: T.DoubleSide }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m);
+  };
+  room.add(wall);
+  const flag = (w, h, x, y, z) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: "#0d0703", side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };
+  flag(3, 9, 6.5, 1, 7); flag(3, 9, -6.5, 1, -5); flag(14, 3, 0, -4, 8); // dark boards give the white shell clear edges
+  lamp(9, 5, -2, 5.7, 3, 7); lamp(2, 8, -8.5, 2, 4, 9); lamp(1.2, 8, 8.5, 2, 1, 6); lamp(5, 1.2, 3, 1.5, 9, 2.5);
+  const maker = new T.PMREMGenerator(renderer), map = maker.fromScene(room, 0.015).texture;
+  maker.dispose();
+  return map;
+}
+
+const add = (parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
+  const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
+};
+
+/** One glass tube per day. The tube is the forecast range and the ball is what really happened. */
+function makeTubes(days, next, mat) {
+  const group = new T.Group(), all = [...days, { ...next, isNext: true }];
+  const scale = 1.75 / Math.max(...all.flatMap((d) => [d.high, d.actual ?? 0])), step = 0.275;
+  const glass = new T.MeshPhysicalMaterial({ color: "#fff6ea", roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.27, side: T.DoubleSide, depthWrite: false, envMapIntensity: 1.6 });
+  const inside = new T.MeshPhysicalMaterial({ color: BONE, roughness: 0.25, clearcoat: 1 });
+  const outside = new T.MeshPhysicalMaterial({ color: INK, roughness: 0.22, clearcoat: 1 });
+  const items = all.map((d, i) => {
+    const g = new T.Group(); g.position.x = (i - (all.length - 1) / 2) * step; group.add(g);
+    const low = d.low * scale + 0.06, high = d.high * scale + 0.06, top = Math.max(high, d.actual ? d.actual * scale + 0.06 : 0);
+    add(g, new T.CylinderGeometry(0.1, 0.115, 0.05, 48), mat.dark, 0, 0.025, 0);
+    add(g, new T.CylinderGeometry(0.0085, 0.0085, top, 14), mat.steel, 0, top / 2, 0);
+    add(g, new T.CylinderGeometry(0.1, 0.1, high - low, 48, 1, true), glass, 0, (low + high) / 2, 0, false).renderOrder = 2;
+    for (const y of [low, high]) add(g, new T.TorusGeometry(0.1, d.isNext ? 0.016 : 0.01, 12, 56), d.isNext ? mat.shell : mat.steel, 0, y, 0).rotation.x = Math.PI / 2;
+    if (!d.isNext) add(g, new T.SphereGeometry(0.076, 40, 28), d.inside ? inside : outside, 0, d.actual * scale + 0.06, 0);
+    const hit = add(g, new T.BoxGeometry(step, 2.2, 0.5), new T.MeshBasicMaterial({ visible: false }), 0, 1, 0, false);
+    hit.userData.index = i;
+    return { group: g, hit, top: top + 0.14 };
+  });
+  const ring = add(group, new T.TorusGeometry(0.145, 0.012, 12, 64), mat.shell, 0, 0.012, 0); ring.rotation.x = Math.PI / 2;
+  return { group, items, ring };
+}
+
+/** A tray of 100 balls: the light ones landed inside the forecast. */
+function makeTray(share, mat) {
+  const group = new T.Group(), tilt = 0.62, size = 2.46;
+  const stand = new T.BoxGeometry(size * 0.9, 1, size * 0.72).toNonIndexed(), p = stand.attributes.position, rise = Math.tan(tilt) * size * 0.72;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) < 0 ? 0 : p.getZ(i) < 0 ? rise + 0.06 : 0.06);
+  stand.computeVertexNormals(); add(group, stand, mat.paint, 0, 0, 0.02);
+  const tray = new T.Group(); tray.rotation.x = tilt; tray.position.y = rise / 2 + 0.13; group.add(tray);
+  add(tray, new T.RoundedBoxGeometry(size, 0.12, size, 6, 0.05), mat.dark);
+  const balls = new T.InstancedMesh(new T.SphereGeometry(0.098, 24, 16), new T.MeshPhysicalMaterial({ roughness: 0.24, clearcoat: 1 }), 100);
+  balls.castShadow = balls.receiveShadow = true; tray.add(balls);
+  let seed = 11; const order = [...Array(100).keys()];
+  for (let i = 99; i > 0; i--) { seed = (seed * 16807) % 2147483647; const j = seed % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  const light = new Set(order.slice(0, Math.round(share)));
+  const bone = new T.Color(BONE), ink = new T.Color("#3a1703"), at = new T.Matrix4();
+  const pose = (shown) => {
+    for (let i = 0; i < 100; i++) {
+      const t = T.MathUtils.clamp(shown * 2.2 - (i % 10 + Math.floor(i / 10)) / 15, 0, 1), fall = 1 - t, drop = fall * fall * 1.6;
+      at.makeScale(t ? 1 : 0.0001, t ? 1 : 0.0001, t ? 1 : 0.0001).setPosition((i % 10 - 4.5) * 0.232, 0.13 + drop, (Math.floor(i / 10) - 4.5) * 0.232);
+      balls.setMatrixAt(i, at);
+    }
+    balls.instanceMatrix.needsUpdate = true;
+  };
+  for (let i = 0; i < 100; i++) balls.setColorAt(i, light.has(i) ? bone : ink);
+  pose(1);
+  return { group, pose };
+}
+
+/** One stack of coins for each account, and an empty place for the learning agent. */
+function makeStacks(accounts, mat) {
+  const group = new T.Group(), thick = 0.052;
+  const shape = new T.LatheGeometry([[0, -0.026], [0.283, -0.026], [0.3, -0.017], [0.3, 0.017], [0.283, 0.026], [0, 0.026]].map(([x, y]) => new T.Vector2(x, y)), 72);
+  const places = [...accounts.map((a) => ({ id: a.id, coins: Math.min(70, Math.round(a.value / COIN_WORTH)) })), { id: "agent", coins: 0 }];
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  const tops = places.map(({ id, coins }, i) => {
+    const g = new T.Group(); g.position.x = (i - (places.length - 1) / 2) * 0.9; group.add(g);
+    add(g, new T.CylinderGeometry(0.39, 0.41, 0.05, 72), mat.dark, 0, 0.025, 0);
+    add(g, new T.TorusGeometry(0.375, 0.01, 10, 80), coins ? mat.steel : mat.shell, 0, 0.052, 0).rotation.x = Math.PI / 2;
+    if (!coins) return { id, at: g, y: 0.24 };
+    const pile = new T.InstancedMesh(shape, mat.gold, coins), m = new T.Matrix4();
+    for (let c = 0; c < coins; c++) pile.setMatrixAt(c, m.makeRotationY(rnd() * 6).setPosition(rnd() * 0.022, 0.076 + c * thick, rnd() * 0.022));
+    pile.castShadow = pile.receiveShadow = true; g.add(pile);
+    const lid = makeCoin(mat, 0.3, 0.05); lid.position.y = 0.076 + coins * thick - 0.0015; lid.rotation.y = -1.25; g.add(lid);
+    return { id, at: g, y: 0.24 + (coins + 1) * thick };
+  });
+  return { group, tops };
+}
+
+export function createStage(canvas, { days, next, share, accounts }, { onPick, labels, still }) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false; // redrawn on every second frame, which nobody can see
+
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 60);
+  scene.environment = studioLight(renderer);
+  scene.environmentIntensity = 0.55;
+  const sun = new T.DirectionalLight("#fff6ea", 2.7);
+  sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
+  scene.add(sun, sun.target);
+
+  const mat = materials();
+  mat.gold.envMap = scene.environment; // gold gets its own, brighter reflections
+  const painted = new T.MeshStandardMaterial({ color: ORANGE, roughness: 0.62, envMapIntensity: 0.9 });
+  add(scene, new T.RoundedBoxGeometry(70, 7, 2.5, 6, 0.06), painted, 5, -3.5, 0.72);
+  const wall = add(scene, new T.PlaneGeometry(80, 16), new T.ShadowMaterial({ color: "#7a2c00", opacity: 0.3 }), 5, 4, -3.1, false);
+  wall.renderOrder = -1;
+
+  const bot = makeBot(mat), { body, head, eyes, coinArm, restArm } = bot;
+  bot.root.position.set(0, 0.72, -1.1); scene.add(bot.root);
+  add(bot.root, new T.CylinderGeometry(0.36, 0.4, 1.6, 48), mat.rubber, 0, -1.3, 0);
+  const coin = makeCoin(mat); scene.add(coin);
+
+  const tubes = makeTubes(days, next, mat); tubes.group.position.set(-11, 0, 0.3); scene.add(tubes.group);
+  const tray = makeTray(share, mat); tray.group.position.set(11, 0, 0.35); scene.add(tray.group);
+  const stacks = makeStacks(accounts, mat); stacks.group.position.set(22, 0, 0.3); scene.add(stacks.group);
+
+  if (!still) tray.pose(0);
+
+  const shots = Object.values(SHOTS), names = Object.keys(SHOTS);
+  const lookFrom = shots[0].from.clone(), lookTo = shots[0].to.clone(), pointer = new T.Vector2(), gaze = V(0, 1.6, 6), look = V(0, 1.6, 6), HEAD = V(0, 2, -1.1);
+  let mouse = false, place = 0, width = 0, height = 0, picked = days.length, shown = still ? 1 : 0, awake = still ? 1 : 0, last = 0, running = false, frame = 0;
+  let odd = false, sharp = 1, sharper = 1, before = 0, drawn = 0, slow = 0, settled = false;
+
+  const pinned = (el, x, y, z) => {
+    const p = V(x, y, z).project(camera), seen = Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    el.style.transform = `translate(${Math.max(el.offsetWidth / 2 + 12, Math.min(width - el.offsetWidth / 2 - 12, ((p.x + 1) / 2) * width))}px, ${((1 - p.y) / 2) * height}px) translate(-50%, -100%)`;
+    return seen;
+  };
+
+  // On a slower computer, draw a little less sharply so the movement stays smooth.
+  // If that does not help, something else is slow, so go back to the sharp picture and stop trying.
+  function keepSmooth(ms) {
+    if (settled || ms > 200) return;
+    slow += ms; drawn++;
+    if (drawn < 50) return;
+    const average = slow / drawn; drawn = slow = 0;
+    if (before && average > before * 0.92) { sharp = sharper; settled = true; }
+    else if (average > 21 && sharp > 0.6) { before = average; sharper = sharp; sharp *= 0.8; }
+    else { settled = average <= 21; return; }
+    setSharpness();
+  }
+  function setSharpness() {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, width < 700 ? 2 : 1.6) * sharp);
+    renderer.setSize(width, height, false);
+  }
+
+  function resize() {
+    width = canvas.clientWidth; height = canvas.clientHeight;
+    setSharpness();
+    camera.aspect = width / height;
+    const wide = width >= 900;
+    camera.setViewOffset(width, height, wide ? -width * 0.235 : 0, wide ? 0 : height * 0.2, width, height);
+    camera.updateProjectionMatrix();
+    draw(performance.now());
+  }
+
+  function aim(dt) {
+    const i = Math.min(Math.floor(place), shots.length - 2), s = T.MathUtils.smootherstep(place - i, 0.18, 0.82);
+    const to = shots[i].to.clone().lerp(shots[i + 1].to, s), from = shots[i].from.clone().lerp(shots[i + 1].from, s);
+    const away = width >= 900 ? Math.max(1, 1.62 / camera.aspect) : Math.max(1.5, 0.86 / camera.aspect);
+    from.sub(to).multiplyScalar(away).add(to);
+    if (!still) { from.x += pointer.x * 0.14; from.y -= pointer.y * 0.08; }
+    const k = still ? 1 : 1 - Math.exp(-dt * 7);
+    lookFrom.lerp(from, k); lookTo.lerp(to, k);
+    camera.position.copy(lookFrom); camera.lookAt(lookTo);
+    sun.target.position.copy(lookTo); sun.position.copy(lookTo).add(V(-3.4, 6.4, 5.2));
+  }
+
+  function act(time, dt) {
+    const near = names[Math.round(place)];
+    awake = Math.min(1, awake + dt / 1.1);
+
+    // Coin toss: the hand dips, throws and catches.
+    const cycle = still ? 1.69 : (time / 1000) % 3.6, up = T.MathUtils.clamp((cycle - 1) / 1.25, 0, 1), flying = up > 0 && up < 1;
+    const dip = cycle < 1 ? -0.09 * Math.sin(Math.max(0, cycle - 0.55) / 0.45 * Math.PI * 0.5) : cycle < 1.16 ? -0.09 + 0.15 * ((cycle - 1) / 0.16) : cycle < 2.2 ? 0.06 * Math.max(0, 1 - (cycle - 1.16) / 0.7) : -0.07 * Math.exp(-(cycle - 2.25) * 5) * Math.sin(Math.max(0, cycle - 2.2) * 16);
+    const palm = V(0.66, -0.1 + dip, 0.93);
+    coinArm.reach(palm, [-0.12, -0.4, 0], V(0.9, -0.55, -0.45)); coinArm.hand.curl(flying ? 0.24 : 0.36);
+    restArm.reach(V(-0.72, -0.635, 0.66), [0.02, 0.22, Math.PI], V(-0.9, 0.05, -0.5)); restArm.hand.curl(0.2);
+    body.updateMatrixWorld(true);
+    const rest = coinArm.hand.localToWorld(V(0.0, 0.082, 0.17));
+    coin.position.copy(rest); coin.rotation.set(-0.12, -0.4, 0);
+    if (flying) { coin.position.y += 1.12 * 4 * up * (1 - up); coin.rotation.set(-0.12 + up * Math.PI * 2 * 5, -0.4 + up * 0.5, 0); }
+
+    // The head follows the mouse. Without one (on a phone) it watches the coin, or looks at the reader.
+    if (mouse) look.set(pointer.x, -pointer.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(lookFrom.distanceTo(HEAD) * 0.48).add(camera.position);
+    else if (flying || near === "coin") look.copy(coin.position);
+    else look.set(lookFrom.x, 1.75, lookFrom.z);
+    gaze.lerp(look, still ? 1 : 1 - Math.exp(-dt * (mouse || flying ? 9 : 4.5)));
+    const d = gaze.clone().sub(HEAD);
+    const yaw = T.MathUtils.clamp(Math.atan2(d.x, d.z), -1.15, 1.15), pitch = T.MathUtils.clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.46, 0.5);
+    const sleepy = 1 - T.MathUtils.smoothstep(awake, 0, 1), breath = still ? 0 : Math.sin(time / 1150);
+    head.rotation.set(pitch + sleepy * 0.4, yaw * 0.88, still ? 0 : Math.sin(time / 2300) * 0.018);
+    body.rotation.y = yaw * 0.12; body.position.y = breath * 0.005;
+    const blink = still ? 1 : 1 - Math.max(0, 1 - Math.abs(((time / 1000) % 5.3) - 5.1) / 0.09);
+    for (const eye of eyes) eye.position.set(yaw * 0.022, -pitch * 0.045, 0.005);
+    for (const eye of eyes) eye.scale.y = Math.max(0.05, blink * T.MathUtils.smoothstep(awake, 0.45, 0.85));
+
+    // The balls drop into the tray the first time it is in view.
+    if (shown < 1 && Math.abs(place - names.indexOf("hundred")) < 0.45) { shown = Math.min(1, shown + dt / 1.5); tray.pose(shown); }
+  }
+
+  function draw(time) {
+    if (!width) return;
+    const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.05); // a browser can report a time slightly in the past
+    last = time;
+    act(time, dt); aim(dt);
+    camera.updateMatrixWorld();
+    const item = tubes.items[picked]; tubes.ring.position.x = item.group.position.x;
+    labels.day.hidden = false;
+    const day = pinned(labels.day, -11 + item.group.position.x, item.top, 0.3);
+    labels.day.hidden = !day || Math.abs(place - names.indexOf("forecast")) > 0.42;
+    for (const top of stacks.tops) {
+      const el = labels.accounts[top.id];
+      if (el) el.hidden = !pinned(el, 22 + top.at.position.x, top.y, 0.3) || Math.abs(place - names.indexOf("accounts")) > 0.42;
+    }
+    odd = !odd;
+    renderer.shadowMap.needsUpdate = still || odd;
+    renderer.render(scene, camera);
+  }
+
+  const tick = (time) => { frame = requestAnimationFrame(tick); keepSmooth(time - last); draw(time); };
+  const run = (on) => {
+    if (on === running) return;
+    running = on;
+    if (on && !still) { last = performance.now(); frame = requestAnimationFrame(tick); } else cancelAnimationFrame(frame);
+  };
+
+  const ray = new T.Raycaster();
+  const hitAt = (x, y) => {
+    if (Math.abs(place - names.indexOf("forecast")) > 0.4) return -1;
+    ray.setFromCamera(new T.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
+    return ray.intersectObjects(tubes.items.map((t) => t.hit))[0]?.object.userData.index ?? -1;
+  };
+  const seek = (event) => {
+    if (event.pointerType === "mouse") { mouse = true; pointer.set((event.clientX / width) * 2 - 1, (event.clientY / height) * 2 - 1); }
+    const index = event.target.closest?.("a, button, input, .slab") ? -1 : hitAt(event.clientX, event.clientY);
+    document.documentElement.classList.toggle("on-tube", index >= 0);
+    if (index >= 0 && index !== picked) onPick(index);
+  };
+  addEventListener("pointermove", seek, { passive: true });
+  addEventListener("pointerdown", seek, { passive: true });
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+
+  return {
+    names, run,
+    go(value) { place = T.MathUtils.clamp(value, 0, shots.length - 1); if (still) draw(performance.now()); },
+    pick(index) { picked = index; if (still) draw(performance.now()); },
+  };
+}

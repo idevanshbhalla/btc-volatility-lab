@@ -15,6 +15,7 @@ import statsmodels.api as sm
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from btc.account import FEE, MAX_LOSS, MIN_TRADE, START_CASH  # noqa: E402
 from btc.config import DB_PATH, HOLDOUT_START, QUANTILES, TEST_START  # noqa: E402
 from btc.evaluate import score  # noqa: E402
 from btc.features import load_features  # noqa: E402
@@ -54,6 +55,30 @@ def table(rows):
     return sorted(out, key=lambda r: r["mae"])
 
 
+def live_days():
+    """Forecasts saved before the day was over, for days that have finished."""
+    return read("""SELECT r.made_for AS day, r.low_pct, r.mid_pct, r.high_pct, p.high, p.low, p.close
+                   FROM range_forecasts r JOIN prices p ON p.date = r.made_for
+                   WHERE r.model = 'harx' ORDER BY r.made_for""")
+
+
+def agent():
+    """The virtual accounts and their newest trades, exactly as saved by btc/account.py."""
+    trades = read("SELECT time, strategy, coin, units, price, fee, reason FROM trades ORDER BY id DESC")
+    newest = read("""SELECT strategy, time, value FROM equity e
+                     WHERE time = (SELECT MAX(time) FROM equity x WHERE x.strategy = e.strategy)
+                     ORDER BY value DESC""")
+    accounts = []
+    for r in newest.itertuples():
+        own = trades[trades["strategy"] == r.strategy]
+        units = own.groupby("coin")["units"].sum()
+        accounts.append({"id": r.strategy, "time": r.time, "value": round(r.value, 2),
+                         "trades": len(own), "fees": round(float(own["fee"].sum()), 2),
+                         "holds": {c: round(float(n), 6) for c, n in units.items() if n > 1e-9}})
+    return {"start": START_CASH, "fee": FEE, "maxLoss": MAX_LOSS, "minTrade": MIN_TRADE,
+            "accounts": accounts, "trades": trades.head(20).to_dict("records")}
+
+
 def main():
     f = load_features()
     backtest = read("SELECT * FROM backtest")
@@ -65,6 +90,10 @@ def main():
         day = (pd.Timestamp(r.date) + DAY).strftime("%Y-%m-%d")  # the day the forecast is for
         days.append([day, *(round(float(percent(v)), 2) for v in (r.q10, r.q50, r.q90, r.actual)), round(prices[day])])
 
+    live = [[r.day, *(round(float(v), 2) for v in (r.low_pct, r.mid_pct, r.high_pct, (r.high / r.low - 1) * 100)),
+             round(r.close)] for r in live_days().itertuples()]
+    days = sorted({d[0]: d for d in days + live}.values())  # a live forecast replaces a tested one
+
     periods = {"test": backtest[(backtest["date"] >= TEST_START) & (backtest["date"] < HOLDOUT_START)],
                "final": backtest[backtest["date"] >= HOLDOUT_START]}
     low, mid, high = percent(next_forecast(f))
@@ -75,10 +104,12 @@ def main():
         "next": {"date": (f.index[-1] + DAY).strftime("%Y-%m-%d"),
                  "low": round(float(low), 2), "mid": round(float(mid), 2), "high": round(float(high), 2)},
         "finalFrom": (pd.Timestamp(HOLDOUT_START) + DAY).strftime("%Y-%m-%d"),
+        "liveFrom": read("SELECT MIN(made_for) AS d FROM range_forecasts")["d"][0],
         "days": days,
         "range": {k: table(v[v["target"] == "y_range"]) for k, v in periods.items()},
         "direction": {k: table(v[v["target"] == "y_ret_1"]) for k, v in periods.items()},
         "weekday": [round(float(actual[actual.index.dayofweek == d].median()), 2) for d in range(7)],
+        "agent": agent(),
     }
     OUT.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     print(f"{OUT.name}: {len(days)} days, {days[0][0]} to {days[-1][0]}, next {data['next']}")

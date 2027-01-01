@@ -1,5 +1,5 @@
 import { shareInside } from "../data.js";
-import { bars, icon, longDate } from "../parts.js";
+import { bars, longDate } from "../parts.js";
 
 const MODELS = {
   harx: ["HARX, used on this site", "Recent ranges, trading volume, stock market fear and the day of the week"],
@@ -18,8 +18,6 @@ let period = "final";
 
 export default {
   id: "accuracy",
-  title: "Accuracy",
-  icon: icon('<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.8 2.7L16 9.5"/>'),
 
   render(main, data) {
     const years = Object.groupBy
@@ -34,25 +32,25 @@ export default {
     const close = Object.values(years).filter((days) => Math.abs(shareInside(days) - 80) <= 3).length;
 
     main.innerHTML = `
-      <h1>It was right ${Math.round(shareInside(data.days))} times out of 100</h1>
+      <h2>How accurate it is</h2>
       <p class="lead">The forecast gives a range that should hold 80 days out of 100. Too few inside means it is overconfident. Too many means the range is too wide to be useful.</p>
 
       <section aria-labelledby="years">
-        <h2 id="years">${inWords(close)} of ${inWords(Object.keys(years).length).toString().toLowerCase()} years landed within 3 points of the target</h2>
+        <h3 id="years">${inWords(close)} of ${inWords(Object.keys(years).length).toString().toLowerCase()} years landed within 3 points of the target</h3>
         <p>The line marks the target of 80%.</p>
-        <div class="panel">${bars(Object.entries(years).map(([year, days]) => {
+        <div class="slab">${bars(Object.entries(years).map(([year, days]) => {
           const share = shareInside(days);
           return { name: year, value: share, text: `${share.toFixed(1)}%`, strong: true };
         }), { max: 100, target: 80, label: "Share of days inside the forecast, by year" })}</div>
       </section>
 
       <div class="title-row">
-        <div><h2>${MODELS[best.model][0].split(",")[0]} beat the simple guess by ${better}%</h2>
+        <div><h3>${MODELS[best.model][0].split(",")[0]} beat the simple guess by ${better}%</h3>
         <p>Average miss when forecasting the size of the next day’s move. Shorter is better.</p></div>
         <div class="switch" role="group" aria-label="Test period">${Object.entries(PERIODS).map(([id, name]) =>
           `<button type="button" data-period="${id}" aria-pressed="${id === period}">${name}</button>`).join("")}</div>
       </div>
-      <section class="panel" aria-label="Model comparison">
+      <section class="slab" aria-label="Model comparison">
         ${bars(models.map((m) => ({
           name: MODELS[m.model][0], note: MODELS[m.model][1], value: m.mae * 100, strong: m.model === best.model,
           text: `${(m.mae * 100).toFixed(2)} points<small>${m.inside.toFixed(1)}% inside</small>`,
@@ -63,9 +61,9 @@ export default {
         : "These years were used to compare and improve the models, so the final year is the stricter test."}</p>
 
       <section aria-labelledby="direction">
-        <h2 id="direction">No model could tell up from down</h2>
+        <h3 id="direction">No model could tell up from down</h3>
         <p>${period === "final" ? "These are the final year’s results." : "These are the 2021 to 2025 results."} A coin flip is right 50% of the time, marked by the line. None of the models did clearly better, so this project does not predict direction.</p>
-        <div class="panel">${bars(direction.map((m) => ({
+        <div class="slab">${bars(direction.map((m) => ({
           name: MODELS[m.model][0], value: m.direction, text: `${m.direction.toFixed(1)}%`,
         })), { max: 100, target: 50, label: "Share of days with the right direction, by model" })}</div>
       </section>`;

@@ -31,8 +31,6 @@ function monthGrid(months, chosen) {
 
 export default {
   id: "past",
-  title: "Past days",
-  icon: icon('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.5V6M16 2.5V6"/>'),
 
   render(main, data, detail) {
     const months = Map.groupBy
@@ -56,7 +54,7 @@ export default {
 
     main.innerHTML = `
       <div class="title-row">
-        <div><h1>Past days</h1>
+        <div><h2>Look up any day</h2>
         <p class="lead">Each forecast uses only what was known before that day. Pick any day to see how it did.</p></div>
         <form class="find">
           <label for="day">Go to a day</label>
@@ -65,10 +63,10 @@ export default {
         </form>
       </div>
 
-      <section class="panel" aria-labelledby="month">
+      <section class="slab" aria-labelledby="month">
         <div class="panel-head">
           <div class="stepper">${step(keys[index - 1], "Earlier month", '<path d="m14.5 6-6 6 6 6"/>')}
-            <h2 id="month">${monthName(month)}</h2>
+            <h3 id="month">${monthName(month)}</h3>
             ${step(keys[index + 1], "Later month", '<path d="m9.5 6 6 6-6 6"/>')}</div>
           ${barKey}
           <label class="check"><input type="checkbox" id="misses"${onlyMisses ? " checked" : ""}> Only show misses (${misses})</label>
@@ -79,9 +77,9 @@ export default {
       </section>
 
       <section aria-labelledby="every">
-        <h2 id="every">Every month</h2>
+        <h3 id="every">Every month</h3>
         <p>The number is how many days out of 100 landed inside the forecast. Choose a month to open it.</p>
-        <div class="panel">${monthGrid(months, month)}
+        <div class="slab">${monthGrid(months, month)}
           <ul class="key">
             <li><i class="box shade-low"></i>Below 70, too many misses</li>
             <li><i class="box shade-near"></i>Close to the target of 80</li>
@@ -91,16 +89,16 @@ export default {
 
       <div class="two">
         <section aria-labelledby="surprises">
-          <h2 id="surprises">Biggest surprises</h2>
+          <h3 id="surprises">Biggest surprises</h3>
           <p>Sudden shocks are the forecast’s weak spot. These are the five wildest days it missed.</p>
-          <ol class="panel surprises">${surprises.map((d) => `
+          <ol class="slab surprises">${surprises.map((d) => `
             <li><a href="#past/${d.date}">${longDate(d.date)}</a><span>moved <strong>${percent(d.actual)}</strong>, forecast up to ${percent(d.high)}</span></li>`).join("")}
           </ol>
         </section>
         <section aria-labelledby="week">
-          <h2 id="week">Weekends are quieter</h2>
+          <h3 id="week">Weekends are quieter</h3>
           <p>The typical move on each day of the week, from its lowest to its highest price.</p>
-          <div class="panel">${bars(data.weekday.map((value, i) => ({ name: WEEK[i], value, text: percent(value), strong: i > 4 })), { max: 5, label: "Typical move by day of the week" })}</div>
+          <div class="slab">${bars(data.weekday.map((value, i) => ({ name: WEEK[i], value, text: percent(value), strong: i > 4 })), { max: 5, label: "Typical move by day of the week" })}</div>
         </section>
       </div>`;
 
@@ -123,7 +121,7 @@ export default {
     });
     if (detail) {
       const target = marked ? main.querySelector("#marked") : main.querySelector("#month");
-      target?.scrollIntoView({ block: marked ? "center" : "nearest" });
+      target?.scrollIntoView(marked ? { block: "center", behavior: "instant" } : { block: "nearest" });
     }
   },
 };

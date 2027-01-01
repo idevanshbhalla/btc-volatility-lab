@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 web
@@ -28,9 +26,10 @@ Opened from a CV, a portfolio or a GitHub link, on a laptop or a phone, often du
 
 ## Capabilities and Constraints
 
-- Static website on GitHub Pages. No backend, login, live prices, chat agent or trading.
+- Static website on GitHub Pages. No backend, login, live prices on the page, chat agent or real trading.
 - All figures come from the project's own database and code. The site shows a dated snapshot and must say which date it covers.
-- Daily updates, news search (RAG), the agent and paper trading are not built yet and must not be presented as working.
+- Virtual (paper) trading works for two comparison accounts, cash and buy and hold, each started with $10,000 on 1 January 2027. The accounts section shows them from the `trades` and `equity` tables.
+- The learning agent, the simple strategies, the news filter and the always-on server are not built yet and must not be presented as working. Their status is the `PROGRESS` list in `web/pages/story.js`.
 - Terms: on screen, "range" is how far the day's high was above its low, in percent. Model scores (MAE) use the log of high divided by low. The 80% band is the forecast's 10% and 90% points.
 - Not investment advice.
 
@@ -42,7 +41,7 @@ Opened from a CV, a portfolio or a GitHub link, on a laptop or a phone, often du
 - 2021-2025 range error (MAE): HARX 0.0154, XGBoost 0.0162, HAR 0.0167, LSTM 0.0180, same as today 0.0218.
 - Locked year range error: HARX 0.0124, XGBoost 0.0127, HAR 0.0134, LSTM 0.0137, same as today 0.0168. HARX was added after the other models had been scored on that year.
 - 8 automated tests, including a leak test.
-- No testimonials, users, customers or trading profits exist. Do not invent any.
+- No testimonials, users, customers or real trading profits exist. Do not invent any.
 
 ## Product Principles
 
