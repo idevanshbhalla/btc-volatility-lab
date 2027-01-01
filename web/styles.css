@@ -11,7 +11,7 @@
   --soft: #3d5a76;
   --line: #d3e1ed;
   --track: #e3eff8;
-  --range: #579fe2;
+  --range: #3b86d1;
   --action: #2369b8;
   --action-dark: #1a5396;
   --miss: #d9580d;
@@ -149,7 +149,7 @@ a.step:hover { background: var(--sky); }
 .bars-name { font-weight: 600; }
 .bars small { display: block; font-weight: 400; color: var(--soft); line-height: 1.35; }
 .bars-track { position: relative; height: 1rem; }
-.bars-track > i:first-child { position: absolute; inset-block: 0; left: 0; border-radius: 0 4px 4px 0; background: #8fb3d4; transition: width 250ms cubic-bezier(0.16, 1, 0.3, 1); }
+.bars-track > i:first-child { position: absolute; inset-block: 0; left: 0; border-radius: 0 4px 4px 0; background: #6f97be; transition: width 250ms cubic-bezier(0.16, 1, 0.3, 1); }
 .bars .strong .bars-track > i:first-child { background: var(--action); }
 .target { position: absolute; top: -0.75rem; bottom: -0.75rem; width: 2px; margin-left: -1px; background: var(--ink); }
 .bars-value { text-align: right; font-weight: 600; }
@@ -166,7 +166,7 @@ a.step:hover { background: var(--sky); }
 .timeline { display: grid; gap: 0.625rem; margin-bottom: 1.25rem; }
 .timeline div { display: flex; gap: 3px; height: 1.5rem; }
 .timeline i, .box { border-radius: 4px; }
-.learn { background: #8fb3d4; }
+.learn { background: #6f97be; }
 .timeline .gap { width: 3%; }
 .gap { background: repeating-linear-gradient(135deg, #8aa3ba 0 2px, #fff 2px 5px); }
 .test { background: var(--action); }
