@@ -82,6 +82,29 @@ CREATE TABLE IF NOT EXISTS equity (
     PRIMARY KEY (time, strategy)
 );
 
+CREATE TABLE IF NOT EXISTS strategy_versions (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    strategy TEXT NOT NULL,
+    settings TEXT NOT NULL,
+    made_by TEXT NOT NULL,
+    made_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    note TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS strategy_results (
+    version INTEGER NOT NULL,
+    period TEXT NOT NULL,
+    profit_pct REAL NOT NULL,
+    worst_fall_pct REAL NOT NULL,
+    sharpe REAL NOT NULL,
+    trades INTEGER NOT NULL,
+    fees REAL NOT NULL,
+    stops INTEGER NOT NULL,
+    PRIMARY KEY (version, period)
+);
+
 """
 
 def connect():
