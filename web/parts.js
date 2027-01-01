@@ -14,6 +14,10 @@ export const monthName = (month) => format({ month: "long", year: "numeric" })(`
 export const percent = (value) => `${value.toFixed(1)}%`;
 export const money = (value, step = 1) => `$${(Math.round(value / step) * step).toLocaleString("en-US")}`;
 
+export const dollars = (value) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const signed = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}%`;
+export const safe = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
 /** A saved UTC time such as 2027-01-01T14:07:12, in words. */
 export const dateTime = (iso) => `${longDate(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
 

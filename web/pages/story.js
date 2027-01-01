@@ -1,5 +1,5 @@
 // The words that go with the 3D scenes.
-import { dateTime, fullDate, longDate, money, percent, plainTable, shortDate } from "../parts.js";
+import { dateTime, dollars, fullDate, longDate, money, percent, plainTable, safe, shortDate, signed } from "../parts.js";
 
 // What each strategy does, in plain words. Add a line here when btc/strategies.py gets a new strategy.
 const STRATEGIES = {
@@ -14,20 +14,46 @@ const NAMES = { hold: "Buy and hold" };
 const ON_DESK = 4; // how many accounts fit next to the text as stacks of coins
 
 // What is built so far. Change the status here as the project moves on: Built, In progress, Next or Later.
-const PROGRESS = [
-  ["Virtual account", "Built", "Trades at live prices, pays fees and keeps a record of every trade."],
-  ["News collector", "In progress", "Saves crypto and US central bank headlines every day, to test later whether news helps."],
+// The server and the agent change by themselves, because the data shows when they start working.
+const progress = ({ server, runs, trading }) => [
+  ["Virtual accounts", "Built", "Trade at live prices, pay fees and keep a record of every trade."],
   ["Simple strategies", "Built", "Clear rules, tested on past prices. They set the score the agent has to beat."],
-  ["Always-on server", "Next", "Checks the price every few hours without anyone pressing a button."],
-  ["Learning agent", "Later", "Practises on past prices first, then trades its own virtual account."],
+  ["News collector", "Built", "Saves crypto and US central bank headlines."],
+  ["Always-on server", server ? "Built" : "Next", "Does the daily work without anyone pressing a button."],
+  ["Learning agent", trading ? "Built" : runs || server ? "In progress" : "Later", "Practises on past prices first, then trades its own virtual account."],
+  ["News filter", "Later", "Tests whether headlines lead to better decisions."],
 ];
 
-const dollars = (value) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const signed = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}%`;
+// The daily jobs, in the order the server does them. The ids match "jobs" in export_web.py.
+const JOBS = [
+  ["prices", "Prices", "Saves yesterday’s final prices and the other market numbers."],
+  ["trades", "Trades", "Each account checks its safety stop, then buys, sells or waits."],
+  ["forecast", "Forecast", "Works out how far the price may move today."],
+  ["news", "News", "Saves new headlines from three free sources."],
+  ["website", "Website", "Publishes the new numbers on this page."],
+];
+export const START_HOUR = 10 / 60; // 00:10 UTC, as in the server’s schedule
+export const jobList = (data) => JOBS.map(([id, name, text]) => ({ id, name, text, done: Boolean(data.daily?.jobs[id]) }));
+
+// Free news sources. The ids match the feeds in btc/collect_news.py.
+const SOURCES = { cointelegraph: "Cointelegraph", decrypt: "Decrypt", fed: "US central bank" };
+export const newsList = (data) => (data.news ?? []).map((n) => ({ ...n, name: SOURCES[n.id] ?? safe(capital(n.id)) }));
+/** How many headlines one sheet of paper stands for, so the piles always fit their trays. */
+export const perSheet = (data) => {
+  const most = Math.max(1, ...newsList(data).map((n) => n.saved));
+  return [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((n) => most / n <= 60) ?? Math.ceil(most / 60);
+};
+
+const RUNS = 10; // how many separate practice runs the agent makes
+export const examOf = (data) => {
+  const scores = [...(data.scores ?? [])].sort((a, b) => b.score - a.score), runs = scores.filter((s) => s.strategy === "agent").map((s) => s.score);
+  const rules = scores.filter((s) => !["agent", "cash"].includes(s.strategy));
+  return { rules, best: rules[0], runs: runs.slice(0, RUNS), places: RUNS, bar: rules[0]?.score ?? 1 };
+};
+
 const share = (value) => `${+(value * 100).toFixed(2)}%`;
-const safe = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const nameOf = (id) => NAMES[id] ?? safe(capital(id.replaceAll("_", " ")));
+export const nameOf = (id) => NAMES[id] ?? safe(capital(id.replaceAll("_", " ")));
 const listed = (list) => (list?.length ? list.join(", ").replace(/, (\d+)$/, " and $1") : "some");
 const about = ({ id, strategy = id, settings = {}, invested }) => {
   const text = STRATEGIES[strategy]?.(settings) ?? "";
@@ -51,6 +77,12 @@ export function pinText(data) {
         ? `<strong>${shortDate(d.date)}</strong> ${percent(d.actual)}, ${d.inside ? "inside" : "outside"} ${percent(d.low)} to ${percent(d.high)}`
         : `<strong>${shortDate(data.next.date)}</strong> ${percent(data.next.low)} to ${percent(data.next.high)}, no result yet`;
     },
+    server: { server: data.daily?.server ? `<strong>Server</strong> last run ${data.daily.time.slice(11, 16)} UTC` : "<strong>Server</strong> not switched on yet" },
+    news: {
+      ...Object.fromEntries(newsList(data).map((n) => [n.id, `<strong>${n.name}</strong> ${n.saved.toLocaleString("en-US")}`])),
+      useful: "<strong>Useful</strong> none yet",
+    },
+    practice: examOf(data).best ? { bar: `<strong>Gold bar</strong> ${examOf(data).bar.toFixed(2)}, the score to beat` } : {},
     accounts: {
       agent: "<strong>Agent</strong> not trading yet",
       ...Object.fromEntries(onDesk(data.agent.accounts).map((a) => [a.id, `<strong>${nameOf(a.id)}</strong> ${money(a.value)}`])),
@@ -100,11 +132,48 @@ export function fillStory(data) {
     </div>
     <p>Values are from ${dateTime(accounts.map((a) => a.time).sort().at(-1))}. <span class="in-3d">Each coin stands for about $500.${accounts.length > ON_DESK ? ` The desk shows ${word(ON_DESK).toLowerCase()} of the accounts.` : ""}</span></p>` : "<p>No account has been opened yet.</p>"}
     ${trades.length ? `
-    <h3>Every trade has a reason</h3>
-    <ol class="slab trades">${trades.slice(0, 5).map((t) => `
+    <h3>${trades.length > 1 ? "Newest trades" : "First trade"}</h3>
+    <ol class="slab trades">${trades.slice(0, 3).map((t) => `
       <li><strong>${t.units > 0 ? "Bought" : "Sold"} ${Math.abs(t.units).toFixed(4)} ${safe(t.coin.toUpperCase())}</strong> at ${dollars(t.price)}, fee ${dollars(t.fee)}
       <small>${nameOf(t.strategy)}, ${dateTime(t.time)}. Reason: ${safe(t.reason)}.</small></li>`).join("")}
-    </ol>` : ""}`);
+    </ol>
+    <p class="actions"><a class="button" href="#diary">Open the trade diary</a></p>` : ""}`);
+
+  const jobs = jobList(data), server = Boolean(data.daily?.server), updated = data.daily ? dateTime(data.daily.time) : "";
+  put("day", `
+    <h2>A full day’s work in five jobs</h2>
+    <p class="lead">${server ? "A small cloud server starts at 00:10 UTC every day, soon after the day’s last price is known. Nobody has to press a button."
+    : "Soon a small cloud server will start these jobs at 00:10 UTC every day. Until it is switched on, a person starts them."}</p>
+    <ol class="slab progress">${jobs.map((j) => `
+      <li${j.done ? ' class="done"' : ""}><strong>${j.name}</strong><em>${j.done ? "Done" : "Waiting"}</em><small>${j.text}</small></li>`).join("")}
+    </ol>
+    ${updated ? `<p>${server ? "Last run" : "Last update"}: ${updated}. <span class="in-3d">A lit lamp means the job was done for that day. The clock shows the time now in UTC, and its orange mark is the start time.</span></p>` : ""}`);
+
+  const news = newsList(data), saved = news.reduce((sum, n) => sum + n.saved, 0), sheet = perSheet(data);
+  put("news", `
+    <h2>It saves the news before it trusts it</h2>
+    <p class="lead">${saved ? `${saved.toLocaleString("en-US")} headlines saved so far, from ${news.filter((n) => n.saved).length === 1 ? "one free source" : `${word(news.filter((n) => n.saved).length).toLowerCase()} free sources`}.` : "The collector is ready, but no headlines are saved yet."} They do not change any trade today.</p>
+    ${news.length ? `<div class="slab">${plainTable(["Source", "Headlines", "Newest"], news.map((n) => [n.name, n.saved.toLocaleString("en-US"), n.newest ? shortDate(n.newest.slice(0, 10)) : "None yet"]), { caption: "Headlines saved from each source" })}</div>` : ""}
+    <p class="in-3d">${saved ? `Each sheet of paper stands for ${sheet === 1 ? "one headline" : `${sheet} headlines`}. ` : ""}The tray with the magnifying glass is for headlines that turn out to help.</p>
+    <h3>How news can earn its place</h3>
+    <ol class="steps-list">
+      <li>Collect headlines for a few months, each with the time it came out.</li>
+      <li>Let a language model mark which ones are about Bitcoin, and whether they sound good or bad.</li>
+      <li>Test the agent with and without them, on days it has never seen. News stays only if it helps after fees.</li>
+    </ol>`);
+
+  const exam = examOf(data), passed = exam.runs.filter((score) => score > exam.bar).length;
+  put("practice", `
+    <h2>${exam.runs.length ? `${word(passed)} of ${word(exam.runs.length).toLowerCase()} practice runs passed` : "Ten practice runs, one bar to beat"}</h2>
+    <p class="lead">One good run can be luck, so the agent will learn from scratch ten times. It only gets its own ${startText} account if it also beats the best simple strategy on days it has never seen.</p>
+    ${exam.rules.length ? `
+    <h3>The scores to beat</h3>
+    <div class="slab">${plainTable(["Strategy", "Score", "Result", "Worst fall"], exam.rules.map((r) => [
+      nameOf(r.name), r.score.toFixed(2), `${r.profit > 0 ? "+" : ""}${Math.round(r.profit)}%`, `${Math.round(r.worst)}%`.replace("-", "−"),
+    ]), { caption: "Test scores of the simple strategies" })}</div>
+    <p>These are tests on past prices from 2021 to 2025, after fees. The score is the gain compared with how wildly the account moved, so a steady gain scores better than a lucky jump. Experts call it the Sharpe ratio.</p>` : ""}
+    <p class="in-3d">${exam.runs.length ? "Each ball is one practice run. Light balls passed the gold bar and dark ones did not." : "Each empty rod waits for one practice run. A ball above the gold bar will mean that the run passed."}</p>
+    <p class="actions"><a class="button" href="#diary">See every trade so far</a></p>`);
 
   put("learning", `
     <h2>How it will learn</h2>
@@ -117,7 +186,7 @@ export function fillStory(data) {
     </dl>
     <p>Patterns in old prices often stop working. So it has to beat the simple accounts on days it has never seen, after fees. The result will be shown here either way.</p>
     <h3>What is built so far</h3>
-    <ul class="slab progress">${PROGRESS.map(([name, status, text]) => `
+    <ul class="slab progress">${progress({ server: data.daily?.server, runs: examOf(data).runs.length, trading }).map(([name, status, text]) => `
       <li${status === "Built" ? ' class="done"' : ""}><strong>${name}</strong><em>${status}</em><small>${text}</small></li>`).join("")}
     </ul>
     <h3>Rules it cannot change</h3>

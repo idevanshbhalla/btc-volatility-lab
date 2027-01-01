@@ -71,7 +71,7 @@ main { position: relative; z-index: 2; pointer-events: none; }
 .words > *, #record { pointer-events: auto; }
 .scene { min-height: 125svh; display: flex; align-items: center; padding: 6rem var(--edge); scroll-margin-top: calc(-12.5svh - var(--bar)); }
 #top { min-height: 100svh; }
-#accounts, #learning { scroll-margin-top: calc(-1 * var(--bar)); }
+#accounts, #day, #news, #learning, #practice { scroll-margin-top: calc(-1 * var(--bar)); }
 .words { width: min(36rem, 47vw - var(--edge)); }
 .words > * + * { margin-top: 1rem; }
 .words > h3 { margin-top: 2.25rem; }
@@ -90,6 +90,9 @@ main { position: relative; z-index: 2; pointer-events: none; }
 .balls .out { background: radial-gradient(circle at 35% 30%, #7d5a3c, #1c1004 50%); }
 .loop div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0 1rem; padding: 0.625rem 0; border-top: 2px solid var(--ink); }
 .loop dt { font-weight: 750; }
+.steps-list { display: grid; gap: 0.5rem; counter-reset: step; max-width: 34rem; }
+.steps-list li { position: relative; padding-left: 1.75rem; counter-increment: step; }
+.steps-list li::before { content: counter(step); position: absolute; left: 0; font-weight: 750; }
 .plain { display: grid; gap: 0.5rem; }
 .plain li { position: relative; padding-left: 1.375rem; max-width: 38rem; }
 .plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; width: 0.625rem; height: 2px; background: currentColor; }
@@ -219,6 +222,23 @@ a.step:hover { background: #432a14; }
 .key .box { width: 1.25rem; height: 1rem; }
 #record .plain { margin-top: 1rem; }
 
+#record .title-row + .trades { margin-top: 1.25rem; }
+.diary li { display: flex; align-items: start; justify-content: space-between; gap: 0.25rem 1.5rem; }
+.diary .since { flex: none; text-align: right; }
+.lines-day { font-weight: 600; }
+.lines li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 7rem; gap: 1.25rem; align-items: center; padding: 0.625rem 0; }
+.lines li + li { border-top: 1px solid var(--line); }
+.lines-name { font-weight: 600; }
+.lines-plot { position: relative; height: 4.5rem; }
+.lines svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lines path { fill: none; vector-effect: non-scaling-stroke; }
+.lines .line { stroke: var(--lit); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lines .from { stroke: #9c7a58; stroke-width: 1; stroke-dasharray: 5 5; }
+.lines-plot i { position: absolute; top: -0.625rem; bottom: -0.625rem; left: var(--at); width: 1px; background: var(--bone); opacity: 0; }
+.lines.reading i { opacity: 0.7; }
+.lines-value { text-align: right; }
+.lines-value small { display: block; color: var(--soft); }
+
 /* Without 3D, or before the data arrives */
 .flat .scene { min-height: 0; }
 .flat #pins, .flat .in-3d { display: none; }
@@ -233,14 +253,21 @@ a.step:hover { background: #432a14; }
   #top::before { height: 50svh; }
   #learning::before { height: 56svh; }
   .words { width: 100%; padding: 2.5rem var(--edge) 3rem; background: linear-gradient(#f07e1000, #f07e10 3rem, #f07e10 calc(100% - 3rem), #f07e1000); }
-  #learning .words { background: linear-gradient(#f07e1000, #f07e10 3rem); }
+  #practice .words { background: linear-gradient(#f07e1000, #f07e10 3rem); }
   .flat .scene::before { display: none; }
   .flat #top { padding-top: 5rem; }
   .lead { font-size: 1.1875rem; }
   #pins p { font-size: 0.875rem; text-align: center; }
   #pins strong { display: block; margin: 0; }
 }
+@media (min-width: 900px) and (max-width: 1100px) {
+  header { gap: 1rem; }
+  header nav { gap: 1rem; }
+}
 @media (max-width: 52rem) {
+  .lines li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.375rem 1rem; }
+  .lines-plot { order: 3; grid-column: 1 / -1; }
+  .switch { flex-wrap: wrap; }
   .two { grid-template-columns: minmax(0, 1fr); }
   .slab { padding: 0.875rem 1rem; }
   .panel-head .key { margin-left: 0; }

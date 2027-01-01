@@ -1,6 +1,7 @@
 import { loadData } from "./data.js";
 import { longDate } from "./parts.js";
-import { fillStory, onDesk, pinText } from "./pages/story.js";
+import { examOf, fillStory, jobList, newsList, onDesk, perSheet, pinText, START_HOUR } from "./pages/story.js";
+import diary from "./pages/diary.js";
 import past from "./pages/past.js";
 import accuracy from "./pages/accuracy.js";
 import method from "./pages/method.js";
@@ -48,18 +49,20 @@ async function startStage(data) {
   await Promise.all(["800 40px Archivo", "500 40px Archivo"].map((font) => document.fonts.load(font)));
   const pins = byId("pins"), pin = (html) => { const el = document.createElement("p"); el.innerHTML = html; pins.append(el); return el; };
   const text = pinText(data);
-  const labels = { day: pin(""), accounts: Object.fromEntries(Object.entries(text.accounts).map(([id, html]) => [id, pin(html)])) };
+  const all = (texts) => Object.fromEntries(Object.entries(texts).map(([id, html]) => [id, pin(html)]));
+  const labels = { tube: pin(""), accounts: all(text.accounts), day: all(text.server), news: all(text.news), practice: all(text.practice) };
   let picked = data.shown.length, scene = null;
   const pick = (index) => {
     picked = Math.max(0, Math.min(data.shown.length, index));
-    labels.day.innerHTML = text.day(picked);
+    labels.tube.innerHTML = text.day(picked);
     byId("day-read").innerHTML = text.day(picked);
     byId("day-back").disabled = picked === 0;
     byId("day-on").disabled = picked === data.shown.length;
     scene?.pick(picked);
   };
   pick(picked);
-  scene = await createStage(byId("stage"), { days: data.shown, next: data.next, share: data.share, accounts: onDesk(data.agent.accounts) }, { onPick: pick, labels, still });
+  scene = await createStage(byId("stage"), { days: data.shown, next: data.next, share: data.share, accounts: onDesk(data.agent.accounts),
+    jobs: jobList(data), startHour: START_HOUR, news: newsList(data), perSheet: perSheet(data), exam: examOf(data) }, { onPick: pick, labels, still });
   stage = scene;
   byId("day-back").addEventListener("click", () => pick(picked - 1));
   byId("day-on").addEventListener("click", () => pick(picked + 1));
@@ -78,7 +81,7 @@ function openAddress(data, first) {
 try {
   const data = await loadData();
   fillStory(data);
-  for (const page of [past, accuracy, method]) page.render(byId(page.id), data, "");
+  for (const page of [diary, past, accuracy, method]) page.render(byId(page.id), data, "");
   byId("stamp").textContent = `Price history up to ${longDate(data.dataUpTo)}.`;
   new ResizeObserver(measure).observe(document.body);
   addEventListener("resize", measure);

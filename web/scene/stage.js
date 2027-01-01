@@ -1,13 +1,16 @@
 // The studio: lights, the painted desk, the data objects on it, and the camera that follows the page.
 import * as T from "../vendor/three.js";
 import { makeBot, makeCoin, materials } from "./bot.js";
+import { add, BONE, INK, random, V } from "./tools.js";
+import { makeExam, makeNews, makeServer } from "./workshop.js";
 
-const V = (x, y, z) => new T.Vector3(x, y, z);
-const ORANGE = "#e9860f", BONE = "#f6efe4", INK = "#1c1004";
+const ORANGE = "#e9860f";
 const COIN_WORTH = 500; // each coin in the account stacks stands for this many dollars
 
-// Where things stand along the desk. The robot is at 0.
-const AT = { tubes: -5.5, tray: 5, stacks: 9.5 };
+// Where things stand along the desk. The robot starts at 0. While the reader is at the accounts it moves, unseen, to its
+// second place, so the camera never has to rush back along the desk.
+const AT = { tubes: -5.5, tray: 5, stacks: 9.5, server: 17, news: 22, robot: 27, exam: 35 };
+const MOVE = 14;
 
 // Where the camera stands and looks in each part of the page, in page order.
 const SHOTS = {
@@ -16,7 +19,10 @@ const SHOTS = {
   coin: { from: V(2.3, 1.5, 4.9), to: V(0.3, 1.25, -0.6) },
   hundred: { from: V(5.1, 2.9, 6.7), to: V(AT.tray, 0.6, 0.3) },
   accounts: { from: V(10, 1.75, 6.4), to: V(AT.stacks, 0.6, 0.2) },
-  learning: { from: V(-1.5, 1.95, 3.3), to: V(0, 1.72, -0.9) },
+  day: { from: V(AT.server + 1.6, 2, 7.4), to: V(AT.server, 1.4, 0.2) },
+  news: { from: V(AT.news + 0.5, 3.3, 9), to: V(AT.news + 0.05, 0.5, 0.2) },
+  learning: { from: V(AT.robot - 1.5, 1.95, 3.3), to: V(AT.robot, 1.72, -0.9) },
+  practice: { from: V(AT.exam + 1.1, 2, 8.8), to: V(AT.exam + 0.05, 0.98, 0.2) },
 };
 
 function studioLight(renderer) {
@@ -34,10 +40,6 @@ function studioLight(renderer) {
   maker.dispose();
   return map;
 }
-
-const add = (parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
-  const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
-};
 
 /** One glass tube per day. The tube is the forecast range and the ball is what really happened. */
 function makeTubes(days, next, mat) {
@@ -95,17 +97,17 @@ function makeStacks(accounts, mat) {
   const shape = new T.LatheGeometry([[0, -0.026], [0.283, -0.026], [0.3, -0.017], [0.3, 0.017], [0.283, 0.026], [0, 0.026]].map(([x, y]) => new T.Vector2(x, y)), 72);
   const places = [...accounts.map((a) => ({ id: a.id, coins: Math.min(70, Math.round(a.value / COIN_WORTH)) }))];
   if (!accounts.some((a) => a.id === "agent")) places.push({ id: "agent", coins: 0 });
-  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  const rnd = random(5);
   const tops = places.map(({ id, coins }, i) => {
-    const g = new T.Group(); g.position.x = (i - (places.length - 1) / 2) * 0.9; group.add(g);
+    const g = new T.Group(), x = (i - (places.length - 1) / 2) * 0.9; g.position.x = x; group.add(g);
     add(g, new T.CylinderGeometry(0.39, 0.41, 0.05, 72), mat.dark, 0, 0.025, 0);
     add(g, new T.TorusGeometry(0.375, 0.01, 10, 80), coins ? mat.steel : mat.shell, 0, 0.052, 0).rotation.x = Math.PI / 2;
-    if (!coins) return { id, at: g, y: 0, z: 0.72, below: true };
+    if (!coins) return { id, x, y: 0, z: 0.42, below: true };
     const pile = new T.InstancedMesh(shape, mat.gold, coins), m = new T.Matrix4();
     for (let c = 0; c < coins; c++) pile.setMatrixAt(c, m.makeRotationY(rnd() * 6).setPosition(rnd() * 0.022, 0.076 + c * thick, rnd() * 0.022));
     pile.castShadow = pile.receiveShadow = true; g.add(pile);
     const lid = makeCoin(mat, 0.3, 0.05); lid.position.y = 0.076 + coins * thick - 0.0015; lid.rotation.y = -1.25; g.add(lid);
-    return { id, at: g, y: 0.24 + (coins + 1) * thick, z: 0.3 };
+    return { id, x, y: 0.24 + (coins + 1) * thick, z: 0 };
   });
   return { group, tops, spread: Math.max(1, (places.length * 0.9) / 2.7) }; // 2.7 is how much fits without stepping back
 }
@@ -114,7 +116,7 @@ function makeStacks(accounts, mat) {
 const pause = () => new Promise((done) => setTimeout(done));
 
 /** Builds everything out of sight and only then shows it, so nothing has to be prepared while the reader scrolls. */
-export async function createStage(canvas, { days, next, share, accounts }, { onPick, labels, still }) {
+export async function createStage(canvas, { days, next, share, accounts, jobs, startHour, news, perSheet, exam }, { onPick, labels, still }) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.02;
@@ -132,8 +134,8 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
   const mat = materials();
   mat.gold.envMap = scene.environment; // gold gets its own, brighter reflections
   const painted = new T.MeshStandardMaterial({ color: ORANGE, roughness: 0.62, envMapIntensity: 0.9 });
-  add(scene, new T.RoundedBoxGeometry(70, 7, 2.5, 6, 0.06), painted, 5, -3.5, 0.72);
-  const wall = add(scene, new T.PlaneGeometry(80, 16), new T.ShadowMaterial({ color: "#7a2c00", opacity: 0.3 }), 5, 4, -3.1, false);
+  add(scene, new T.RoundedBoxGeometry(70, 7, 2.5, 6, 0.06), painted, 14, -3.5, 0.72);
+  const wall = add(scene, new T.PlaneGeometry(90, 16), new T.ShadowMaterial({ color: "#7a2c00", opacity: 0.3 }), 14, 4, -3.1, false);
   wall.renderOrder = -1;
 
   const bot = makeBot(mat), { body, head, eyes, coinArm, restArm } = bot;
@@ -146,6 +148,17 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
   const tray = makeTray(share, mat); tray.group.position.set(AT.tray, 0, 0.35); scene.add(tray.group);
   const stacks = makeStacks(accounts, mat); const middle = AT.stacks + (stacks.spread - 1) * 3; // a wider row stands further right, away from the tray
   stacks.group.position.set(middle, 0, 0.3); scene.add(stacks.group);
+  await pause();
+  const server = makeServer(jobs, startHour, mat); server.group.position.set(AT.server, 0, 0.2); server.group.rotation.y = 0.1; scene.add(server.group);
+  const papers = makeNews(news, perSheet, mat); papers.group.position.set(AT.news, 0, 0.35); scene.add(papers.group);
+  const test = makeExam(exam.runs, exam.places, exam.bar, mat); test.group.position.set(AT.exam, 0, 0.3); scene.add(test.group);
+  // The things that carry labels: where they stand, and the label for each place.
+  const marked = [
+    { shot: "accounts", x: middle, z: 0.3, tops: stacks.tops, labels: labels.accounts },
+    { shot: "day", x: AT.server, z: 0.2, tops: server.tops, labels: labels.day },
+    { shot: "news", x: AT.news, z: 0.35, tops: papers.tops, labels: labels.news },
+    { shot: "practice", x: AT.exam, z: 0.3, tops: test.tops, labels: labels.practice },
+  ];
 
   await pause();
 
@@ -161,28 +174,31 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
   let sharp = 1, ready = false;
 
   // A label that stays above an object in the scene. It moves with the picture and fades in and out.
-  const pins = new Map([labels.day, ...Object.values(labels.accounts)].map((el) => [el, { half: 0, tall: 0, lift: 0, on: false }]));
+  const pins = new Map([labels.tube, ...marked.flatMap((m) => Object.values(m.labels))].map((el) => [el, { half: 0, tall: 0, lift: 0, on: false }]));
   const measure = () => { pins.forEach((pin, el) => { pin.half = el.offsetWidth / 2 + 12; pin.tall = el.offsetHeight; }); if (width) arrange(); };
   const spot = V(0, 0, 0);
   const onScreen = (x, half) => T.MathUtils.clamp(((x + 1) / 2) * width, half, width - half);
   const away = () => (width >= 900 ? Math.max(1, 1.62 / camera.aspect) : Math.max(1.5, 0.86 / camera.aspect));
 
-  // Labels of accounts that stand close together would cover each other, so some move up. Worked out once per layout.
+  // Labels of things that stand close together would cover each other, so some move up. Worked out once per layout.
   const eye = new T.PerspectiveCamera();
   function arrange() {
-    eye.copy(camera); eye.position.copy(row.from).sub(row.to).multiplyScalar(away()).add(row.to); eye.lookAt(row.to); eye.updateMatrixWorld();
-    const placed = [];
-    for (const top of stacks.tops) {
-      const pin = pins.get(labels.accounts[top.id]);
-      if (!pin) continue;
-      spot.set(middle + top.at.position.x, top.y, top.z).project(eye);
-      const x = onScreen(spot.x, pin.half), y = ((1 - spot.y) / 2) * height;
-      pin.lift = top.below ? -pin.tall - 10 : 0;
-      for (let hit = true; hit; ) {
-        hit = placed.find((p) => Math.abs(p.x - x) < p.half + pin.half - 14 && Math.abs(p.y - (y - pin.lift)) < pin.tall + 6);
-        if (hit) pin.lift = y - hit.y + pin.tall + 8;
+    eye.copy(camera);
+    for (const { shot, x: left, z: deep, tops, labels: own } of marked) {
+      const { from, to } = shots[names.indexOf(shot)], placed = [];
+      eye.position.copy(from).sub(to).multiplyScalar(away()).add(to); eye.lookAt(to); eye.updateMatrixWorld();
+      for (const top of tops) {
+        const pin = pins.get(own[top.id]), side = top.below ? -1 : 1; // labels under a thing move down instead
+        if (!pin) continue;
+        spot.set(left + top.x, top.y, deep + top.z).project(eye);
+        const x = onScreen(spot.x, pin.half), y = ((1 - spot.y) / 2) * height;
+        pin.lift = top.below ? -pin.tall - 10 : 0;
+        for (let hit = true; hit; ) {
+          hit = placed.find((p) => Math.abs(p.x - x) < p.half + pin.half - 14 && Math.abs(p.y - (y - pin.lift)) < pin.tall + 6);
+          if (hit) pin.lift = y - hit.y + side * (pin.tall + 8);
+        }
+        placed.push({ x, y: y - pin.lift, half: pin.half });
       }
-      placed.push({ x, y: y - pin.lift, half: pin.half });
     }
   }
   const place3d = (el, x, y, z, on) => {
@@ -224,7 +240,9 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
   }
 
   function act(time, dt) {
-    const near = names[Math.round(place)];
+    const near = names[Math.round(place)], home = lookTo.x > MOVE ? AT.robot : 0;
+    if (home !== HEAD.x) { gaze.x += home - HEAD.x; look.x += home - HEAD.x; HEAD.x = bot.root.position.x = home; bot.root.updateMatrixWorld(true); }
+    if (at("day", 1)) server.act(time, still);
     awake = Math.min(1, awake + dt / 1.1);
 
     // Coin toss: the hand dips, throws and catches.
@@ -262,14 +280,13 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
     if (!width) return;
     const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.05); // a browser can report a time slightly in the past
     last = time;
-    act(time, dt); aim(dt);
+    aim(dt); act(time, dt);
     camera.updateMatrixWorld();
     const item = tubes.items[picked]; tubes.ring.position.x = item.group.position.x;
     const around = tubes.items.slice(Math.max(0, picked - 3), picked + 4); // high enough to clear the tubes next to it
-    place3d(labels.day, AT.tubes + item.group.position.x, Math.max(...around.map((t) => t.top)), 0.3, at("forecast"));
-    for (const top of stacks.tops) {
-      const el = labels.accounts[top.id];
-      if (el) place3d(el, middle + top.at.position.x, top.y, top.z, at("accounts"));
+    place3d(labels.tube, AT.tubes + item.group.position.x, Math.max(...around.map((t) => t.top)), 0.3, at("forecast"));
+    for (const { shot, x, z, tops, labels: own } of marked) {
+      for (const top of tops) if (own[top.id]) place3d(own[top.id], x + top.x, top.y, z + top.z, at(shot));
     }
     renderer.render(scene, camera);
   }
@@ -318,6 +335,6 @@ export async function createStage(canvas, { days, next, share, accounts }, { onP
   return {
     names, run,
     go(value) { place = T.MathUtils.clamp(value, 0, shots.length - 1); if (still) draw(performance.now()); },
-    pick(index) { picked = index; pins.get(labels.day).half = labels.day.offsetWidth / 2 + 12; if (still) draw(performance.now()); },
+    pick(index) { picked = index; pins.get(labels.tube).half = labels.tube.offsetWidth / 2 + 12; if (still) draw(performance.now()); },
   };
 }
