@@ -7,45 +7,65 @@ import method from "./pages/method.js";
 
 const byId = (id) => document.getElementById(id);
 const scenes = [...document.querySelectorAll(".scene")];
+const bar = document.querySelector("header"), links = [...bar.querySelectorAll('nav a[href^="#"]')];
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Where every part of the page starts. Measured when the layout changes, not while scrolling.
+const spots = { stops: [], record: 0, links: [] };
+function measure() {
+  const view = document.documentElement.clientHeight;
+  spots.stops = scenes.map((s) => ({ from: s.offsetTop + (Math.min(s.offsetHeight, view) - view) / 2, to: s.offsetTop + Math.max(0, s.offsetHeight - view) }));
+  spots.record = byId("record").offsetTop;
+  spots.links = links.map((link) => ({ link, top: byId(link.hash.slice(1)).getBoundingClientRect().top + scrollY - view * 0.4 }));
+  onScroll();
+}
 
 /** Turns the scroll position into a place in the story: 0 is the first scene, 1.5 is between the second and the third. */
 function placeInStory() {
-  const view = innerHeight, y = scrollY;
-  const stops = scenes.map((s) => ({ from: s.offsetTop + (Math.min(s.offsetHeight, view) - view) / 2, to: s.offsetTop + Math.max(0, s.offsetHeight - view) }));
+  const { stops } = spots, y = scrollY;
   for (let i = 0; i < stops.length; i++) {
     if (y <= stops[i].to) return i === 0 || y >= stops[i].from ? i : i - 1 + (y - stops[i - 1].to) / (stops[i].from - stops[i - 1].to);
   }
   return stops.length - 1;
 }
 
+// The bar at the top: see-through at the very top, then orange, then dark over the record. It marks the current part.
+let stage = null, current = null;
+function onScroll() {
+  bar.classList.toggle("solid", scrollY > 8);
+  bar.classList.toggle("dark", scrollY > spots.record - bar.offsetHeight - 2);
+  const now = spots.links.findLast(({ top }) => scrollY >= top)?.link ?? null;
+  if (now !== current) {
+    current?.removeAttribute("aria-current"); now?.setAttribute("aria-current", "true"); current = now;
+    if (now) now.parentElement.scrollLeft = now.offsetLeft - now.parentElement.offsetLeft - 8;
+  }
+  stage?.go(placeInStory());
+  stage?.run(!document.hidden && scrollY < spots.record);
+}
+
 async function startStage(data) {
   const { createStage } = await import("./scene/stage.js");
   await Promise.all(["800 40px Archivo", "500 40px Archivo"].map((font) => document.fonts.load(font)));
-  const pins = byId("pins"), pin = (html) => { const el = document.createElement("p"); el.innerHTML = html; el.hidden = true; pins.append(el); return el; };
+  const pins = byId("pins"), pin = (html) => { const el = document.createElement("p"); el.innerHTML = html; pins.append(el); return el; };
   const text = pinText(data);
   const labels = { day: pin(""), accounts: Object.fromEntries(Object.entries(text.accounts).map(([id, html]) => [id, pin(html)])) };
-  let picked = data.shown.length;
+  let picked = data.shown.length, scene = null;
   const pick = (index) => {
     picked = Math.max(0, Math.min(data.shown.length, index));
     labels.day.innerHTML = text.day(picked);
     byId("day-read").innerHTML = text.day(picked);
     byId("day-back").disabled = picked === 0;
     byId("day-on").disabled = picked === data.shown.length;
-    stage.pick(picked);
+    scene?.pick(picked);
   };
-  const stage = createStage(byId("stage"), { days: data.shown, next: data.next, share: data.share, accounts: data.agent.accounts }, { onPick: pick, labels, still });
   pick(picked);
+  scene = await createStage(byId("stage"), { days: data.shown, next: data.next, share: data.share, accounts: data.agent.accounts }, { onPick: pick, labels, still });
+  stage = scene;
   byId("day-back").addEventListener("click", () => pick(picked - 1));
   byId("day-on").addEventListener("click", () => pick(picked + 1));
   byId("day-steps").hidden = false;
 
-  const follow = () => stage.go(placeInStory());
-  const check = () => stage.run(!document.hidden && byId("record").getBoundingClientRect().top > 0);
-  addEventListener("scroll", () => { follow(); check(); }, { passive: true });
-  addEventListener("resize", follow);
-  document.addEventListener("visibilitychange", check);
-  follow(); check();
+  onScroll();
   document.body.classList.add("ready");
 }
 
@@ -59,7 +79,12 @@ try {
   const data = await loadData();
   fillStory(data);
   for (const page of [past, accuracy, method]) page.render(byId(page.id), data, "");
-  byId("stamp").textContent = `Data up to ${longDate(data.dataUpTo)}.`;
+  byId("stamp").textContent = `Price history up to ${longDate(data.dataUpTo)}.`;
+  new ResizeObserver(measure).observe(document.body);
+  addEventListener("resize", measure);
+  addEventListener("scroll", onScroll, { passive: true });
+  document.addEventListener("visibilitychange", onScroll);
+  measure();
   openAddress(data, true);
   addEventListener("hashchange", () => openAddress(data, false));
   matchMedia("(max-width: 52rem)").addEventListener("change", () => past.render(byId("past"), data, ""));

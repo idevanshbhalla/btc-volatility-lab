@@ -69,7 +69,7 @@ Where to change things:
 | The robot and coin models | `web/scene/bot.js` |
 | Colours and layout | `web/styles.css` |
 
-To add a section to the dark record area, copy a file in `web/pages/`, add a `<section>` with the same `id` to `web/index.html`, and add the page to the list in `web/app.js`. `web/parts.js` has ready-made pieces, such as the day table and bar charts. All 3D models are made in code, so there are no model files to manage.
+To add a section to the dark record area, copy a file in `web/pages/`, add a `<section>` with the same `id` and a menu link to `web/index.html`, and add the page to the list in `web/app.js`. `web/parts.js` has ready-made pieces, such as the day table and bar charts. All 3D models are made in code, so there are no model files to manage.
 
  Every push to `main` that changes `web/` publishes the site again.
 

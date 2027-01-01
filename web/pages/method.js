@@ -37,8 +37,8 @@ export default {
         <h3 id="limits">What it cannot do</h3>
         <ul class="plain">
           <li>It does not say whether the price will rise or fall.</li>
-          <li>It can be surprised. About 19 days out of 100 land outside the range.</li>
-          <li>It is not live. The data ends on ${longDate(data.dataUpTo)}.</li>
+          <li>It can be surprised. About ${100 - Math.round(data.share)} days out of 100 land outside the range.</li>
+          <li>It does not update by itself yet. The price history ends on ${longDate(data.dataUpTo)}.</li>
           <li>It is a research project, not investment advice.</li>
         </ul>
       </section>

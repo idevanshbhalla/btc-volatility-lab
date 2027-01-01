@@ -6,13 +6,16 @@ const V = (x, y, z) => new T.Vector3(x, y, z);
 const ORANGE = "#e9860f", BONE = "#f6efe4", INK = "#1c1004";
 const COIN_WORTH = 500; // each coin in the account stacks stands for this many dollars
 
+// Where things stand along the desk. The robot is at 0.
+const AT = { tubes: -5.5, tray: 5, stacks: 9.5 };
+
 // Where the camera stands and looks in each part of the page, in page order.
 const SHOTS = {
   top: { from: V(0.5, 1.5, 6.6), to: V(0, 1.12, -0.5) },
-  forecast: { from: V(-10.7, 1.9, 7.3), to: V(-11, 0.86, 0.2) },
+  forecast: { from: V(-5.2, 1.9, 7.3), to: V(AT.tubes, 0.86, 0.2) },
   coin: { from: V(2.3, 1.5, 4.9), to: V(0.3, 1.25, -0.6) },
-  hundred: { from: V(11.1, 2.9, 6.7), to: V(11, 0.6, 0.3) },
-  accounts: { from: V(22.5, 1.75, 6.4), to: V(22, 0.6, 0.2) },
+  hundred: { from: V(5.1, 2.9, 6.7), to: V(AT.tray, 0.6, 0.3) },
+  accounts: { from: V(10, 1.75, 6.4), to: V(AT.stacks, 0.6, 0.2) },
   learning: { from: V(-1.5, 1.95, 3.3), to: V(0, 1.72, -0.9) },
 };
 
@@ -40,7 +43,7 @@ const add = (parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
 function makeTubes(days, next, mat) {
   const group = new T.Group(), all = [...days, { ...next, isNext: true }];
   const scale = 1.75 / Math.max(...all.flatMap((d) => [d.high, d.actual ?? 0])), step = 0.275;
-  const glass = new T.MeshPhysicalMaterial({ color: "#fff6ea", roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.27, side: T.DoubleSide, depthWrite: false, envMapIntensity: 1.6 });
+  const glass = new T.MeshPhysicalMaterial({ color: "#fff6ea", roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.27, side: T.DoubleSide, forceSinglePass: true, depthWrite: false, envMapIntensity: 1.6 });
   const inside = new T.MeshPhysicalMaterial({ color: BONE, roughness: 0.25, clearcoat: 1 });
   const outside = new T.MeshPhysicalMaterial({ color: INK, roughness: 0.22, clearcoat: 1 });
   const items = all.map((d, i) => {
@@ -106,16 +109,20 @@ function makeStacks(accounts, mat) {
   return { group, tops };
 }
 
-export function createStage(canvas, { days, next, share, accounts }, { onPick, labels, still }) {
+// Lets the browser scroll and react between two pieces of heavy work.
+const pause = () => new Promise((done) => setTimeout(done));
+
+/** Builds everything out of sight and only then shows it, so nothing has to be prepared while the reader scrolls. */
+export async function createStage(canvas, { days, next, share, accounts }, { onPick, labels, still }) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.autoUpdate = false; // redrawn on every second frame, which nobody can see
 
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 60);
   scene.environment = studioLight(renderer);
   scene.environmentIntensity = 0.55;
+  await pause();
   const sun = new T.DirectionalLight("#fff6ea", 2.7);
   sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
@@ -132,36 +139,35 @@ export function createStage(canvas, { days, next, share, accounts }, { onPick, l
   bot.root.position.set(0, 0.72, -1.1); scene.add(bot.root);
   add(bot.root, new T.CylinderGeometry(0.36, 0.4, 1.6, 48), mat.rubber, 0, -1.3, 0);
   const coin = makeCoin(mat); scene.add(coin);
+  await pause();
 
-  const tubes = makeTubes(days, next, mat); tubes.group.position.set(-11, 0, 0.3); scene.add(tubes.group);
-  const tray = makeTray(share, mat); tray.group.position.set(11, 0, 0.35); scene.add(tray.group);
-  const stacks = makeStacks(accounts, mat); stacks.group.position.set(22, 0, 0.3); scene.add(stacks.group);
+  const tubes = makeTubes(days, next, mat); tubes.group.position.set(AT.tubes, 0, 0.3); scene.add(tubes.group);
+  const tray = makeTray(share, mat); tray.group.position.set(AT.tray, 0, 0.35); scene.add(tray.group);
+  const stacks = makeStacks(accounts, mat); stacks.group.position.set(AT.stacks, 0, 0.3); scene.add(stacks.group);
 
-  if (!still) tray.pose(0);
+  await pause();
+
+  const SUN = V(-3.4, 6.4, 5.2), DOT = 8 / 1536, sunAt = V(0, 0, 0);
+  const sunSides = [V(0, 1, 0).cross(SUN).normalize()]; sunSides.push(SUN.clone().normalize().cross(sunSides[0]), SUN.clone().normalize());
 
   const shots = Object.values(SHOTS), names = Object.keys(SHOTS);
   const lookFrom = shots[0].from.clone(), lookTo = shots[0].to.clone(), pointer = new T.Vector2(), gaze = V(0, 1.6, 6), look = V(0, 1.6, 6), HEAD = V(0, 2, -1.1);
   let mouse = false, place = 0, width = 0, height = 0, picked = days.length, shown = still ? 1 : 0, awake = still ? 1 : 0, last = 0, running = false, frame = 0;
-  let odd = false, sharp = 1, sharper = 1, before = 0, drawn = 0, slow = 0, settled = false;
+  let sharp = 1, ready = false;
 
-  const pinned = (el, x, y, z) => {
-    const p = V(x, y, z).project(camera), seen = Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-    el.style.transform = `translate(${Math.max(el.offsetWidth / 2 + 12, Math.min(width - el.offsetWidth / 2 - 12, ((p.x + 1) / 2) * width))}px, ${((1 - p.y) / 2) * height}px) translate(-50%, -100%)`;
-    return seen;
+  // A label that stays above an object in the scene. It moves with the picture and fades in and out.
+  const pins = new Map([labels.day, ...Object.values(labels.accounts)].map((el) => [el, { half: 0, on: false }]));
+  const measure = () => pins.forEach((pin, el) => { pin.half = el.offsetWidth / 2 + 12; });
+  const spot = V(0, 0, 0);
+  const place3d = (el, x, y, z, on) => {
+    const pin = pins.get(el);
+    if (on !== pin.on) { pin.on = on; el.classList.toggle("on", on); }
+    if (!on) return;
+    spot.set(x, y, z).project(camera);
+    const left = T.MathUtils.clamp(((spot.x + 1) / 2) * width, pin.half, width - pin.half);
+    el.style.transform = `translate(${left.toFixed(1)}px, ${(((1 - spot.y) / 2) * height).toFixed(1)}px) translate(-50%, -100%)`;
   };
 
-  // On a slower computer, draw a little less sharply so the movement stays smooth.
-  // If that does not help, something else is slow, so go back to the sharp picture and stop trying.
-  function keepSmooth(ms) {
-    if (settled || ms > 200) return;
-    slow += ms; drawn++;
-    if (drawn < 50) return;
-    const average = slow / drawn; drawn = slow = 0;
-    if (before && average > before * 0.92) { sharp = sharper; settled = true; }
-    else if (average > 21 && sharp > 0.6) { before = average; sharper = sharp; sharp *= 0.8; }
-    else { settled = average <= 21; return; }
-    setSharpness();
-  }
   function setSharpness() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, width < 700 ? 2 : 1.6) * sharp);
     renderer.setSize(width, height, false);
@@ -174,19 +180,23 @@ export function createStage(canvas, { days, next, share, accounts }, { onPick, l
     const wide = width >= 900;
     camera.setViewOffset(width, height, wide ? -width * 0.235 : 0, wide ? 0 : height * 0.2, width, height);
     camera.updateProjectionMatrix();
-    draw(performance.now());
+    measure();
+    if (ready) draw(performance.now());
   }
 
   function aim(dt) {
-    const i = Math.min(Math.floor(place), shots.length - 2), s = T.MathUtils.smootherstep(place - i, 0.18, 0.82);
+    const i = Math.min(Math.floor(place), shots.length - 2), s = T.MathUtils.smoothstep(place - i, 0.1, 0.9);
     const to = shots[i].to.clone().lerp(shots[i + 1].to, s), from = shots[i].from.clone().lerp(shots[i + 1].from, s);
     const away = width >= 900 ? Math.max(1, 1.62 / camera.aspect) : Math.max(1.5, 0.86 / camera.aspect);
     from.sub(to).multiplyScalar(away).add(to);
     if (!still) { from.x += pointer.x * 0.14; from.y -= pointer.y * 0.08; }
-    const k = still ? 1 : 1 - Math.exp(-dt * 7);
+    const k = still || !ready ? 1 : 1 - Math.exp(-dt * 10);
     lookFrom.lerp(from, k); lookTo.lerp(to, k);
     camera.position.copy(lookFrom); camera.lookAt(lookTo);
-    sun.target.position.copy(lookTo); sun.position.copy(lookTo).add(V(-3.4, 6.4, 5.2));
+    // The light travels with the camera in whole shadow dots. Moving it by parts of a dot makes shadow edges flicker.
+    sunAt.set(0, 0, 0);
+    for (const side of sunSides) sunAt.addScaledVector(side, Math.round(lookTo.dot(side) / DOT) * DOT);
+    sun.target.position.copy(sunAt); sun.position.copy(sunAt).add(SUN);
   }
 
   function act(time, dt) {
@@ -219,8 +229,10 @@ export function createStage(canvas, { days, next, share, accounts }, { onPick, l
     for (const eye of eyes) eye.scale.y = Math.max(0.05, blink * T.MathUtils.smoothstep(awake, 0.45, 0.85));
 
     // The balls drop into the tray the first time it is in view.
-    if (shown < 1 && Math.abs(place - names.indexOf("hundred")) < 0.45) { shown = Math.min(1, shown + dt / 1.5); tray.pose(shown); }
+    if (ready && shown < 1 && at("hundred", 0.4)) { shown = Math.min(1, shown + dt / 1.5); tray.pose(shown); }
   }
+
+  const at = (name, reach = 0.3) => Math.abs(place - names.indexOf(name)) < reach;
 
   function draw(time) {
     if (!width) return;
@@ -229,19 +241,16 @@ export function createStage(canvas, { days, next, share, accounts }, { onPick, l
     act(time, dt); aim(dt);
     camera.updateMatrixWorld();
     const item = tubes.items[picked]; tubes.ring.position.x = item.group.position.x;
-    labels.day.hidden = false;
-    const day = pinned(labels.day, -11 + item.group.position.x, item.top, 0.3);
-    labels.day.hidden = !day || Math.abs(place - names.indexOf("forecast")) > 0.42;
+    const around = tubes.items.slice(Math.max(0, picked - 3), picked + 4); // high enough to clear the tubes next to it
+    place3d(labels.day, AT.tubes + item.group.position.x, Math.max(...around.map((t) => t.top)), 0.3, at("forecast"));
     for (const top of stacks.tops) {
       const el = labels.accounts[top.id];
-      if (el) el.hidden = !pinned(el, 22 + top.at.position.x, top.y, 0.3) || Math.abs(place - names.indexOf("accounts")) > 0.42;
+      if (el) place3d(el, AT.stacks + top.at.position.x, top.y, 0.3, at("accounts"));
     }
-    odd = !odd;
-    renderer.shadowMap.needsUpdate = still || odd;
     renderer.render(scene, camera);
   }
 
-  const tick = (time) => { frame = requestAnimationFrame(tick); keepSmooth(time - last); draw(time); };
+  const tick = (time) => { frame = requestAnimationFrame(tick); draw(time); };
   const run = (on) => {
     if (on === running) return;
     running = on;
@@ -250,7 +259,7 @@ export function createStage(canvas, { days, next, share, accounts }, { onPick, l
 
   const ray = new T.Raycaster();
   const hitAt = (x, y) => {
-    if (Math.abs(place - names.indexOf("forecast")) > 0.4) return -1;
+    if (!at("forecast", 0.4)) return -1;
     ray.setFromCamera(new T.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
     return ray.intersectObjects(tubes.items.map((t) => t.hit))[0]?.object.userData.index ?? -1;
   };
@@ -262,12 +271,29 @@ export function createStage(canvas, { days, next, share, accounts }, { onPick, l
   };
   addEventListener("pointermove", seek, { passive: true });
   addEventListener("pointerdown", seek, { passive: true });
-  new ResizeObserver(resize).observe(canvas);
   resize();
+
+  // Prepare every part of the scene now: first the graphics programs, then one picture from each camera spot.
+  await renderer.compileAsync(scene, camera);
+  const gl = renderer.getContext(), dot = new Uint8Array(4);
+  for (let i = shots.length - 1; i >= 0; i--) { place = i; last = 0; draw(0); await pause(); }
+  // Time a few pictures. A slow graphics chip gets a slightly less sharp picture, chosen once and then left alone.
+  const times = [];
+  for (let i = 0; i < 5; i++) {
+    const start = performance.now();
+    draw(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+    times.push(performance.now() - start); await pause();
+  }
+  const cost = times.sort((a, b) => a - b)[2];
+  if (cost > 11) { sharp = Math.max(0.6, Math.sqrt(11 / cost)); setSharpness(); }
+  if (!still) { tray.pose(0); awake = 0; gaze.set(0, 1.6, 6); }
+  document.fonts.ready.then(measure);
+  ready = true;
+  new ResizeObserver(resize).observe(canvas);
 
   return {
     names, run,
     go(value) { place = T.MathUtils.clamp(value, 0, shots.length - 1); if (still) draw(performance.now()); },
-    pick(index) { picked = index; if (still) draw(performance.now()); },
+    pick(index) { picked = index; pins.get(labels.day).half = labels.day.offsetWidth / 2 + 12; if (still) draw(performance.now()); },
   };
 }

@@ -54,7 +54,7 @@ export default {
 
     main.innerHTML = `
       <div class="title-row">
-        <div><h2>Look up any day</h2>
+        <div><h2>Look up any past day</h2>
         <p class="lead">Each forecast uses only what was known before that day. Pick any day to see how it did.</p></div>
         <form class="find">
           <label for="day">Go to a day</label>

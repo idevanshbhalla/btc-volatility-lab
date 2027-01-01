@@ -49,7 +49,7 @@ export function fillStory(data) {
     <h2>A move of ${percent(next.low)} to ${percent(next.high)}</h2>
     <p class="lead">That is the forecast for ${fullDate(next.date)}: about ${money((lastClose * next.low) / 100, 10)} to ${money((lastClose * next.high) / 100, 10)} between Bitcoin’s lowest and highest price of the day.</p>
     ${old ? `<p>This is the newest forecast on the site. It does not update every day yet.</p>` : ""}
-    <p class="in-3d">Each glass tube is one day’s forecast. The ball inside it is what really happened.</p>
+    <p class="in-3d">Each glass tube is one day’s forecast and its ball is what really happened. These are the last ${data.shown.length} tested days, up to ${longDate(data.shown.at(-1).date)}. The tube with white rims is the new forecast, so it has no ball yet.</p>
     <ul class="balls in-3d"><li><i></i>Landed inside</li><li><i class="out"></i>Landed outside, a miss</li></ul>
     <div class="steps" id="day-steps" hidden>
       <button type="button" id="day-back">Earlier day</button><button type="button" id="day-on">Later day</button>
@@ -58,14 +58,14 @@ export function fillStory(data) {
 
   put("coin", `
     <h2>Up or down is still a coin toss</h2>
-    <p class="lead">${calls.length} models tried to call the next day’s direction in the final test year. The best was right ${bestCall.toFixed(1)}% of the time. A coin is right 50%.</p>
+    <p class="lead">${["No", "One", "Two", "Three", "Four", "Five", "Six"][calls.length] ?? calls.length} models tried to call the next day’s direction in the final test year. The best was right ${bestCall.toFixed(1)}% of the time. A coin is right 50%.</p>
     <p>So the forecast only says how big the move may be, and the agent will start by controlling its risk.</p>`);
 
   put("hundred", `
     <h2>Right ${right} times out of 100</h2>
     <p class="lead">${days.length.toLocaleString("en-US")} past days were checked. <span class="in-3d">Light balls are days that landed inside the forecast. The ${100 - right} dark ones are misses.</span></p>
     <p>The target is 80. A much higher number would mean the range is too wide to be useful.</p>
-    <p class="actions"><a class="button" href="#past">Look up any day</a></p>`);
+    <p class="actions"><a class="button" href="#past">Look up any past day</a></p>`);
 
   put("accounts", `
     <h2>${accounts.length === 2 ? "Two simple accounts to beat" : "The accounts so far"}</h2>
