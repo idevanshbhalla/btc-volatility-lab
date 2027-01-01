@@ -52,6 +52,18 @@ CREATE TABLE IF NOT EXISTS news (
     summary TEXT NOT NULL,
     tone REAL
 );
+
+CREATE TABLE IF NOT EXISTS range_forecasts (
+    made_for TEXT NOT NULL,
+    model TEXT NOT NULL,
+    made_at TEXT NOT NULL,
+    last_close REAL NOT NULL,
+    low_pct REAL NOT NULL,
+    mid_pct REAL NOT NULL,
+    high_pct REAL NOT NULL,
+    PRIMARY KEY (made_for, model)
+);
+
 """
 
 def connect():
