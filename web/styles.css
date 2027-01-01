@@ -58,7 +58,7 @@ main > section:first-child, main > .title-row:first-child { margin-top: 0; }
 main > .title-row + .panel { margin-top: 1rem; }
 section > h2 + p, .title-row p { margin-top: 0.35rem; color: var(--soft); max-width: 65ch; }
 section > p + .panel, section > h2 + .panel { margin-top: 1rem; }
-section > .panel + p { margin-top: 1rem; max-width: 65ch; }
+section > .panel ~ p { margin-top: 1rem; max-width: 65ch; }
 .lead { font-size: 1.25rem; line-height: 1.45; color: var(--soft); margin-top: 0.5rem; max-width: 62ch; text-wrap: pretty; }
 .small { margin-top: 0.875rem; color: var(--soft); max-width: 70ch; }
 .panel { background: var(--panel); border-radius: 14px; padding: 1.25rem 1.75rem; }
@@ -98,7 +98,7 @@ main > .button { margin-top: 2rem; }
 .days .bar-cell { width: 99%; }
 .days .result { font-weight: 600; min-width: 6rem; }
 .miss { color: var(--miss-text); }
-.marked { outline: 3px solid var(--deep); outline-offset: 0.25rem; border-radius: 4px; }
+.marked { outline: 3px solid var(--deep); outline-offset: 0.5rem; border-radius: 4px; }
 .bar { position: relative; height: 0.75rem; border-radius: 6px; background: var(--track); }
 .range { background: var(--range); border-radius: 6px; }
 .bar .range { position: absolute; inset-block: 0; }
