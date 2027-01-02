@@ -14,17 +14,17 @@ const NAMES = { hold: "Buy and hold" };
 const ON_DESK = 4; // how many accounts fit next to the text as stacks of coins
 
 // What is built so far. Change the status here as the project moves on: Built, In progress, Next or Later.
-// The server and the agent change by themselves, because the data shows when they start working.
+// The daily run and the agent change by themselves, because the data shows when they start working.
 const progress = ({ server, runs, trading }) => [
   ["Virtual accounts", "Built", "Trade at live prices, pay fees and keep a record of every trade."],
   ["Simple strategies", "Built", "Clear rules, tested on past prices. They set the score the agent has to beat."],
   ["News collector", "Built", "Saves crypto and US central bank headlines."],
-  ["Always-on server", server ? "Built" : "Next", "Does the daily work without anyone pressing a button."],
+  ["Automatic daily run", server ? "Built" : "Next", "Does the daily work without anyone pressing a button."],
   ["Learning agent", trading ? "Built" : runs || server ? "In progress" : "Later", "Practises on past prices first, then trades its own virtual account."],
   ["News filter", "Later", "Tests whether headlines lead to better decisions."],
 ];
 
-// The daily jobs, in the order the server does them. The ids match "jobs" in export_web.py.
+// The daily jobs, in the order server/daily.sh does them. The ids match "jobs" in export_web.py.
 const JOBS = [
   ["prices", "Prices", "Saves yesterday’s final prices and the other market numbers."],
   ["trades", "Trades", "Each account checks its safety stop, then buys, sells or waits."],
@@ -32,7 +32,7 @@ const JOBS = [
   ["news", "News", "Saves new headlines from three free sources."],
   ["website", "Website", "Publishes the new numbers on this page."],
 ];
-export const START_HOUR = 10 / 60; // 00:10 UTC, as in the server’s schedule
+export const START_HOUR = 17 / 60; // 00:17 UTC, as in .github/workflows/daily.yml
 export const jobList = (data) => JOBS.map(([id, name, text]) => ({ id, name, text, done: Boolean(data.daily?.jobs[id]) }));
 
 // Free news sources. The ids match the feeds in btc/collect_news.py.
@@ -142,12 +142,12 @@ export function fillStory(data) {
   const jobs = jobList(data), server = Boolean(data.daily?.server), updated = data.daily ? dateTime(data.daily.time) : "";
   put("day", `
     <h2>A full day’s work in five jobs</h2>
-    <p class="lead">${server ? "A small cloud server starts at 00:10 UTC every day, soon after the day’s last price is known. Nobody has to press a button."
-    : "Soon a small cloud server will start these jobs at 00:10 UTC every day. Until it is switched on, a person starts them."}</p>
+    <p class="lead">${server ? "A computer in the cloud starts by itself at about 00:17 UTC every day, soon after the day’s last price is known. Nobody has to press a button."
+    : "Soon a computer in the cloud will start these jobs at about 00:17 UTC every day. Until it is switched on, a person starts them."}</p>
     <ol class="slab progress">${jobs.map((j) => `
       <li${j.done ? ' class="done"' : ""}><strong>${j.name}</strong><em>${j.done ? "Done" : "Waiting"}</em><small>${j.text}</small></li>`).join("")}
     </ol>
-    ${updated ? `<p>${server ? "Last run" : "Last update"}: ${updated}. <span class="in-3d">A lit lamp means the job was done for that day. The clock shows the time now in UTC, and its orange mark is the start time.</span></p>` : ""}`);
+    ${updated ? `<p>${server ? "Last run" : "Last update"}: ${updated}. <span class="in-3d">A lit lamp means the job was done for that day. The clock shows the time now in UTC, and its orange mark is the planned start time.</span></p>` : ""}`);
 
   const news = newsList(data), saved = news.reduce((sum, n) => sum + n.saved, 0), sheet = perSheet(data);
   put("news", `

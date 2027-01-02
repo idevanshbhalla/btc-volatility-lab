@@ -5,20 +5,44 @@ from btc.db import query, save
 from btc.download import FILES, get
 from btc.load_external import tidy, vix
 
-URL = "https://www.bitstamp.net/api/v2/ohlc/btcusd/"
+BITSTAMP = "https://www.bitstamp.net/api/v2/ohlc/btcusd/"
+COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/candles"
 DAY = pd.Timedelta(days=1)
 
 
-def finished_days(start, today):
-    reply = get(URL, step=86400, limit=1000, start=int(start.timestamp()))
-    df = pd.DataFrame(reply.json()["data"]["ohlc"]).astype(float)
+def bitstamp_days(start, today):
+    reply = get(BITSTAMP, step=86400, limit=1000, start=int(start.timestamp()))
+    return pd.DataFrame(reply.json()["data"]["ohlc"]).astype(float)
+
+
+def coinbase_days(start, today):
+    reply = get(COINBASE, granularity=86400, start=f"{start:%Y-%m-%d}", end=f"{today - DAY:%Y-%m-%d}")
+    return pd.DataFrame(reply.json(), columns=["timestamp", "low", "high", "open", "close", "volume"]).astype(float)
+
+
+def check_days(df, start, today):
     df["date"] = pd.to_datetime(df["timestamp"], unit="s")
     df = df[(df["date"] >= start) & (df["date"] < today)].sort_values("date")
     expected = pd.date_range(start, today - DAY)
     if list(df["date"]) != list(expected):
-        raise RuntimeError(f"Bitstamp sent {len(df)} days, expected {len(expected)}. Nothing was saved.")
+        raise RuntimeError(f"got {len(df)} days, expected {len(expected)}")
     return df
 
+
+def finished_days(start, today):
+    try:
+        return check_days(bitstamp_days(start, today), start, today), "bitstamp"
+    except (requests.RequestException, RuntimeError) as error:
+        print("Bitstamp did not work, trying Coinbase:", error)
+    return check_days(coinbase_days(start, today), start, today), "coinbase"
+
+
+def like_bitstamp(df):
+    """Coinbase trades more coins a day than Bitstamp, so bring its volume to Bitstamp's usual size."""
+    saved = query("SELECT obs_date, value FROM observations WHERE series = 'volume'")
+    saved = saved.set_index(pd.to_datetime(saved["obs_date"]))["value"]
+    size = (df["date"].map(saved) / df["volume"]).median()
+    return df.assign(volume=df["volume"] * size)
 
 def save_observations(df):
     df = df.copy()
@@ -30,11 +54,14 @@ def save_observations(df):
 def update_bitcoin():
     today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
     last = pd.Timestamp(query("SELECT MAX(date) AS d FROM prices")["d"][0])
-    df = finished_days(last - 30 * DAY, today)
+    df, source = finished_days(last - 30 * DAY, today)
+    if source == "coinbase":
+        df = like_bitstamp(df)
+        df = df[df["date"] > last]  # keep the Bitstamp days that are already saved
     save_observations(tidy("volume", df["date"], df["volume"].values, df["date"]))
     new = df[df["date"] > last].copy()
     new["date"] = new["date"].dt.strftime("%Y-%m-%d")
-    new["source"] = "bitstamp"
+    new["source"] = source
     return save(new[["date", "open", "high", "low", "close", "source"]], "prices")
 
 

@@ -29,7 +29,7 @@ Opened from a CV, a portfolio or a GitHub link, on a laptop or a phone, often du
 - Static website on GitHub Pages. No backend, login, live prices on the page, chat agent or real trading.
 - All figures come from the project's own database and code. The site shows a dated snapshot and must say which date it covers.
 - Virtual (paper) trading works for simple accounts, such as cash, buy and hold and trend following. Each starts with $10,000 of virtual money. The accounts section shows them from the `trades` and `equity` tables.
-- The learning agent, the news filter and the always-on server are not built yet and must not be presented as working. Their status is the `progress` list in `web/pages/story.js`. The server and the agent switch to "Built" by themselves when `data.json` shows that they run.
+- The learning agent and the news filter are not built yet and must not be presented as working. The automatic daily run on GitHub Actions counts as working only after its first successful run. Their status is the `progress` list in `web/pages/story.js`. The daily run and the agent switch to "Built" by themselves when `data.json` shows that they run.
 - The daily run, news trays, practice exam and trade diary only show what is in the database. Empty places (rods, trays, the agent's stand) mean "not done yet". Never fill them with examples.
 - Terms: on screen, "range" is how far the day's high was above its low, in percent. Model scores (MAE) use the log of high divided by low. The 80% band is the forecast's 10% and 90% points.
 - Not investment advice.

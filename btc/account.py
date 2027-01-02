@@ -1,6 +1,7 @@
 import pandas as pd
 from btc.db import query, save
 from btc.download import get
+import requests
 
 START_CASH = 10_000
 FEE = 0.0015  # 0.15% per trade
@@ -11,7 +12,10 @@ MAX_LOSS = 0.25
 def live_prices(coins):
     prices = {}
     for coin in coins:
-        reply = get(f"https://www.bitstamp.net/api/v2/ticker/{coin}usd/").json()
+        try:
+            reply = get(f"https://www.bitstamp.net/api/v2/ticker/{coin}usd/").json()
+        except requests.RequestException:
+            reply = get(f"https://api.exchange.coinbase.com/products/{coin.upper()}-USD/ticker").json()
         prices[coin] = {"buy" : float(reply["ask"]), "sell" : float(reply["bid"])}
     return prices
 

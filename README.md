@@ -24,7 +24,8 @@ Average error when forecasting the next day's range (log of high divided by low)
 The goal is an agent that learns to trade by reinforcement learning, starting with $10,000 of virtual money. No real orders are placed.
 
 - **Working:** virtual accounts that trade at live prices, pay a 0.15% fee, cannot borrow and keep a reason for every trade. Cash and buy and hold run as the comparison.
-- **Not built yet:** the simple strategies, the always-on server and the learning agent.
+- **Daily run:** `.github/workflows/daily.yml` starts `server/daily.sh` on GitHub at about 00:17 UTC. It updates prices, trades, makes the forecast, saves news and publishes the website. The database stays in a separate private repository.
+- **Not built yet:** the learning agent and the news filter.
 
 ## How it is tested
 

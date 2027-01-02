@@ -1,0 +1,57 @@
+name: Daily run
+
+on:
+  schedule:
+    - cron: "17 0 * * *" # 00:17 UTC, soon after the day's last price is known
+    - cron: "17 6 * * *" # second chance, accounts that already ran are skipped
+  workflow_dispatch: # adds a "Run workflow" button
+
+permissions:
+  contents: write # to push web/data.json
+  actions: write # to start the website workflow
+
+concurrency:
+  group: daily-run
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Get the project
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Get the private database
+        uses: actions/checkout@v7
+        with:
+          repository: idevanshbhalla/btc-data
+          ssh-key: ${{ secrets.DATA_KEY }}
+          path: data
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Install the packages
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -r server/requirements.txt
+
+      - name: Do the daily jobs
+        run: |
+          for repo in . data; do
+            git -C "$repo" config user.name "$(git log -1 --format=%an)"
+            git -C "$repo" config user.email "$(git log -1 --format=%ae)"
+          done
+          bash server/daily.sh
+
+      - name: Publish the website
+        if: always()
+        run: gh workflow run website.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
